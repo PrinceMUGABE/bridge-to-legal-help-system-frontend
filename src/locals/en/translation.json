@@ -6,7 +6,11 @@
     "caseTracking": "Case Tracking",
     "contact": "Contact",
     "login": "Log in",
-    "getLegalHelp": "Get Legal Help"
+    "getLegalHelp": "Get Legal Help",
+    "library": "Library",
+    "legal": "Legal Articles",
+    "faq": "FAQ",
+    "template": "Templates"
   },
   "brand": {
     "name": "FixLaw Chambers"

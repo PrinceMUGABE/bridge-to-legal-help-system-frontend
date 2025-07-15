@@ -6,7 +6,11 @@
     "caseTracking": "Gukurikirana Urubanza",
     "contact": "Twandikire",
     "login": "Injira",
-    "getLegalHelp": "Hamagara Avoka"
+    "getLegalHelp": "Hamagara Avoka",
+    "library": "Isomero",
+    "legal": "Ingingo z'Amategeko",
+    "faq": "Ibibazo Bikunze Kubazwa",
+    "template": "Inyandikoporogaramu"
   },
   "brand": {
     "name": "FixLaw Chambers"

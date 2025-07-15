@@ -54,6 +54,9 @@ import Client_Register_Page from "./components/pages/customer/registrationPage.j
 import Customer_Manage_Cases from "./components/pages/customer/manageCases.jsx";
 import ClientChatPage from "./components/pages/customer/case_chat_page.jsx";
 import LaywerChatPage from "./components/pages/driver/case_chat_page.jsx";
+import LegalArticlesPage from "./components/library/legal_services.jsx";
+import FAQPage from "./components/library/Fqa_page.jsx";
+import Templates_Page from "./components/library/templates.jsx";
 
 
 
@@ -83,6 +86,10 @@ const App = () => {
           <Route path="/passwordreset" element={<ResetPassword />} />
           <Route path="/changePassword" element={<ChangePassword />} />
           <Route path="/registration" element={<Client_Register_Page />} />
+
+          <Route path="/legal-articles" element={<LegalArticlesPage />} />
+          <Route path="/faq" element={<FAQPage />} />
+          <Route path="/templates" element={<Templates_Page />} />
 
           {/* End Home view */}
 

@@ -3,7 +3,7 @@
 // Navbar.jsx
 import React, { useState, useEffect } from "react";
 import { HiMenuAlt3, HiMenuAlt1 } from "react-icons/hi";
-import { FaGlobe, FaUser, FaBalanceScale, FaFileAlt, FaComments, FaSearch } from "react-icons/fa";
+import { FaGlobe, FaUser, FaBalanceScale, FaFileAlt, FaComments, FaSearch, FaChevronDown } from "react-icons/fa";
 import ResponsiveMenu from "./ResponsiveMenu";
 import Logo from "../../assets/pictures/logo1.jpeg";
 import { Link, useNavigate } from "react-router-dom";
@@ -14,7 +14,7 @@ export const MenuLinks = [
   { id: 2, name: "findLawyer", link: "/#find-lawyer", icon: "search" },
   { id: 3, name: "legalServices", link: "/#services", icon: "services" },
   { id: 4, name: "caseTracking", link: "/#case-tracking", icon: "tracking" },
-  { id: 5, name: "contact", link: "/#contact", icon: "contact" },
+  // Library dropdown will be handled separately
 ];
 
 // Language options
@@ -24,9 +24,16 @@ export const Languages = [
   { id: 3, name: "French", code: "fr" },
 ];
 
+export const library = [
+  { id: 1, name: "Legal Articles", code: "legal", link: "/legal-articles", icon: FaFileAlt },
+  { id: 2, name: "FAQ", code: "faq", link: "/faq", icon: FaComments },
+  { id: 3, name: "Template", code: "template", link: "/templates", icon: FaBalanceScale },
+]
+
 const Navbar = () => {
   const [showMenu, setShowMenu] = useState(false);
   const [showLanguageDropdown, setShowLanguageDropdown] = useState(false);
+  const [showLibraryDropdown, setShowLibraryDropdown] = useState(false);
   const navigate = useNavigate();
   
   const { t, i18n } = useTranslation();
@@ -42,6 +49,12 @@ const Navbar = () => {
   
   const toggleLanguageDropdown = () => {
     setShowLanguageDropdown(!showLanguageDropdown);
+    setShowLibraryDropdown(false); // Close library dropdown when language opens
+  };
+  
+  const toggleLibraryDropdown = () => {
+    setShowLibraryDropdown(!showLibraryDropdown);
+    setShowLanguageDropdown(false); // Close language dropdown when library opens
   };
   
   const changeLanguage = (langName, langCode) => {
@@ -50,11 +63,12 @@ const Navbar = () => {
     setShowLanguageDropdown(false);
   };
 
-  // Close dropdown when clicking outside
+  // Close dropdowns when clicking outside
   useEffect(() => {
     const handleClickOutside = () => {
-      if (showLanguageDropdown) {
+      if (showLanguageDropdown || showLibraryDropdown) {
         setShowLanguageDropdown(false);
+        setShowLibraryDropdown(false);
       }
     };
     
@@ -62,10 +76,10 @@ const Navbar = () => {
     return () => {
       document.removeEventListener('click', handleClickOutside);
     };
-  }, [showLanguageDropdown]);
+  }, [showLanguageDropdown, showLibraryDropdown]);
 
   return (
-    <header className="fixed top-0 left-0 right-0 z-20 w-full">
+    <header className="fixed top-0 left-0 right-0 z-50 w-full">
       {/* Top Bar */}
       <div className="bg-orange-900 text-white py-2 text-sm flex justify-end px-6 md:px-12">
         <div className="flex items-center gap-4">
@@ -85,7 +99,7 @@ const Navbar = () => {
             
             {/* Language Dropdown */}
             {showLanguageDropdown && (
-              <div className="absolute right-0 mt-2 w-36 bg-white rounded-md shadow-lg py-1 z-30">
+              <div className="absolute right-0 mt-2 w-36 bg-white rounded-md shadow-lg py-1 z-50">
                 {Languages.map(lang => (
                   <button 
                     key={lang.id}
@@ -135,6 +149,39 @@ const Navbar = () => {
                   </a>
                 </li>
               ))}
+              
+              {/* Library Dropdown */}
+              <li className="relative">
+                <button
+                  className="flex items-center gap-1 text-lg text-gray-600 font-medium hover:text-orange-600 py-2 border-b-2 border-transparent hover:border-blue-600 transition-colors"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleLibraryDropdown();
+                  }}
+                >
+                  {t("navbar.library")} <FaChevronDown className="text-sm" />
+                </button>
+                
+                {/* Library Dropdown Menu - Increased z-index */}
+                {showLibraryDropdown && (
+                  <div className="absolute top-full left-0 mt-2 w-48 bg-white rounded-md shadow-lg py-2 z-50 border">
+                    {library.map(item => {
+                      const IconComponent = item.icon;
+                      return (
+                        <a
+                          key={item.id}
+                          href={item.link}
+                          className="flex items-center gap-3 px-4 py-3 text-gray-700 hover:bg-orange-50 hover:text-orange-600 transition-colors"
+                          onClick={() => setShowLibraryDropdown(false)}
+                        >
+                          <IconComponent className="text-orange-600" />
+                          <span>{t(`navbar.${item.code}`)}</span>
+                        </a>
+                      );
+                    })}
+                  </div>
+                )}
+              </li>
             </ul>
           </nav>
 
@@ -154,6 +201,7 @@ const Navbar = () => {
         currentLanguage={currentLanguage}
         changeLanguage={(name, code) => changeLanguage(name, code)}
         menuLinks={MenuLinks}
+        libraryItems={library}
       />
     </header>
   );

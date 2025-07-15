@@ -6,7 +6,11 @@
     "caseTracking": "Suivi des Affaires",
     "contact": "Contact",
     "login": "Se Connecter",
-    "getLegalHelp": "Obtenir de l'Aide Juridique"
+    "getLegalHelp": "Obtenir de l'Aide Juridique",
+    "library": "Bibliothèque",
+    "legal": "Articles Juridiques",
+    "faq": "FAQ",
+    "template": "Modèles"
   },
   "brand": {
     "name": "FixLaw Chambers"
@@ -422,4 +426,5 @@
   "getLegalHelp": "OBTENIR DE L'AIDE JURIDIQUE",
   "legalServicesImageAlt1": "Services Juridiques - Balance de Justice et Marteau",
   "legalServicesImageAlt2": "Services Juridiques - Assistance Juridique Professionnelle"
+  
 }
