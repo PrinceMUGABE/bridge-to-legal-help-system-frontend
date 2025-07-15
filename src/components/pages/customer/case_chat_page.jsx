@@ -33,6 +33,7 @@ const ClientChatPage = () => {
   const messagesEndRef = useRef(null);
   const localVideoRef = useRef(null);
   const remoteVideoRef = useRef(null);
+  const peerConnectionRef = useRef(null);
 
   // Chat state management
   const [messages, setMessages] = useState([]);
@@ -48,33 +49,30 @@ const ClientChatPage = () => {
   const [error, setError] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
 
-  // Video call state
+  // WebRTC Video call state
   const [isVideoCallActive, setIsVideoCallActive] = useState(false);
   const [isIncomingCall, setIsIncomingCall] = useState(false);
-  const [isVideoEnabled, setIsVideoEnabled] = useState(false);
-  const [isAudioEnabled, setIsAudioEnabled] = useState(false);
+  const [isVideoEnabled, setIsVideoEnabled] = useState(true);
+  const [isAudioEnabled, setIsAudioEnabled] = useState(true);
   const [isFullScreen, setIsFullScreen] = useState(false);
-  const [participants, setParticipants] = useState([]);
   const [localStream, setLocalStream] = useState(null);
   const [remoteStream, setRemoteStream] = useState(null);
   const [hasVideoDevices, setHasVideoDevices] = useState(false);
   const [hasAudioDevices, setHasAudioDevices] = useState(false);
   const [callStartTime, setCallStartTime] = useState(null);
-
-  const [peerConnection, setPeerConnection] = useState(null);
-  const [dataChannel, setDataChannel] = useState(null);
-  const [iceServers, setIceServers] = useState([]);
-
-  const [call, setCall] = useState({
-    offer: null,
-    caller_id: null,
-    caller_name: null
-  });
+  const [isConnecting, setIsConnecting] = useState(false);
+  const [incomingCallData, setIncomingCallData] = useState(null);
 
   // Configuration
   const BASE_URL = "http://127.0.0.1:8000/chat/";
-  const STREAM_API_KEY = "3g56x4hpaaf3";
   const token = localStorage.getItem("token");
+
+  // ICE servers configuration
+  const iceServers = [
+    { urls: "stun:stun.l.google.com:19302" },
+    { urls: "stun:stun1.l.google.com:19302" },
+    { urls: "stun:stun2.l.google.com:19302" },
+  ];
 
   // Check media devices availability
   const checkMediaDevices = async () => {
@@ -102,43 +100,21 @@ const ClientChatPage = () => {
     }
   };
 
-  // Initialize media stream
-  const initializeMediaStream = async () => {
+  // Initialize media stream with proper error handling
+  const initializeMediaStream = async (video = true, audio = true) => {
     try {
-      let stream;
-      const constraints = {
-        video: hasVideoDevices,
-        audio: hasAudioDevices
-      };
-
-      try {
-        stream = await navigator.mediaDevices.getUserMedia(constraints);
-      } catch (err) {
-        console.error("Error getting media stream:", err);
-        
-        // Try again with more relaxed constraints
-        try {
-          stream = await navigator.mediaDevices.getUserMedia({
-            video: hasVideoDevices && {
-              width: { ideal: 640 },
-              height: { ideal: 480 }
-            },
-            audio: hasAudioDevices
-          });
-        } catch (fallbackErr) {
-          console.error("Fallback media stream error:", fallbackErr);
-          throw fallbackErr;
-        }
+      if (!hasVideoDevices && !hasAudioDevices) {
+        throw new Error("No media devices available");
       }
 
+      const constraints = {
+        video: hasVideoDevices && video,
+        audio: hasAudioDevices && audio
+      };
+
+      const stream = await navigator.mediaDevices.getUserMedia(constraints);
       setLocalStream(stream);
-      
-      const videoTracks = stream.getVideoTracks();
-      const audioTracks = stream.getAudioTracks();
-      
-      setIsVideoEnabled(videoTracks.length > 0 && videoTracks[0].enabled);
-      setIsAudioEnabled(audioTracks.length > 0 && audioTracks[0].enabled);
-      
+
       if (localVideoRef.current) {
         localVideoRef.current.srcObject = stream;
       }
@@ -163,7 +139,7 @@ const ClientChatPage = () => {
     }
   };
 
-  // Cleanup media stream
+  // Clean up media streams and peer connection
   const cleanupMediaStream = () => {
     if (localStream) {
       localStream.getTracks().forEach(track => track.stop());
@@ -173,12 +149,231 @@ const ClientChatPage = () => {
       remoteStream.getTracks().forEach(track => track.stop());
       setRemoteStream(null);
     }
-    if (localVideoRef.current) {
-      localVideoRef.current.srcObject = null;
+    if (peerConnectionRef.current) {
+      peerConnectionRef.current.close();
+      peerConnectionRef.current = null;
     }
-    if (remoteVideoRef.current) {
-      remoteVideoRef.current.srcObject = null;
+  };
+
+  // Create peer connection
+  const createPeerConnection = () => {
+    try {
+      const peerConnection = new RTCPeerConnection({ iceServers });
+      peerConnectionRef.current = peerConnection;
+      
+      peerConnection.onicecandidate = (event) => {
+        if (event.candidate && socket) {
+          socket.send(JSON.stringify({
+            type: "ice_candidate",
+            candidate: event.candidate,
+            chat_room_id: chatRoomId,
+            target_user_id: incomingCallData?.caller_id || otherUser?.id
+          }));
+        }
+      };
+
+      peerConnection.ontrack = (event) => {
+        console.log("Remote stream received");
+        const [stream] = event.streams;
+        setRemoteStream(stream);
+        if (remoteVideoRef.current) {
+          remoteVideoRef.current.srcObject = stream;
+        }
+      };
+
+      peerConnection.onconnectionstatechange = () => {
+        console.log("Connection state changed:", peerConnection.connectionState);
+        if (peerConnection.connectionState === 'connected') {
+          setIsConnecting(false);
+          setCallStartTime(new Date());
+        } else if (peerConnection.connectionState === 'disconnected' || 
+                   peerConnection.connectionState === 'failed') {
+          endVideoCall();
+        }
+      };
+
+      peerConnection.oniceconnectionstatechange = () => {
+        console.log("ICE connection state:", peerConnection.iceConnectionState);
+        if (peerConnection.iceConnectionState === 'failed') {
+          // Restart ICE
+          peerConnection.restartIce();
+        }
+      };
+
+      return peerConnection;
+    } catch (error) {
+      console.error("Error creating peer connection:", error);
+      setError("Failed to create peer connection");
+      return null;
     }
+  };
+
+  // Answer video call
+  const answerVideoCall = async () => {
+    if (!incomingCallData) return;
+    
+    try {
+      setIsConnecting(true);
+      setError(null);
+
+      // Get user media
+      const stream = await initializeMediaStream(isVideoEnabled, isAudioEnabled);
+      if (!stream) {
+        setIsConnecting(false);
+        return;
+      }
+
+      // Create peer connection
+      const peerConnection = createPeerConnection();
+      if (!peerConnection) {
+        setIsConnecting(false);
+        return;
+      }
+
+      // Add local stream to peer connection
+      stream.getTracks().forEach(track => {
+        peerConnection.addTrack(track, stream);
+      });
+
+      // Set remote description from the offer
+      await peerConnection.setRemoteDescription(incomingCallData.offer);
+
+      // Create answer
+      const answer = await peerConnection.createAnswer();
+      await peerConnection.setLocalDescription(answer);
+
+      // Send answer through WebSocket
+      if (socket) {
+        socket.send(JSON.stringify({
+          type: "video_call_answer",
+          answer: answer,
+          chat_room_id: chatRoomId,
+          target_user_id: incomingCallData.caller_id
+        }));
+      }
+
+      setIsVideoCallActive(true);
+      setIsIncomingCall(false);
+      setCallStartTime(new Date());
+    } catch (error) {
+      console.error('Error answering call:', error);
+      setError('Failed to answer video call. Please try again.');
+      setIsConnecting(false);
+      endVideoCall();
+    }
+  };
+
+  // Handle incoming call answer
+  const handleCallAnswer = async (answerData) => {
+    try {
+      if (peerConnectionRef.current) {
+        await peerConnectionRef.current.setRemoteDescription(answerData.answer);
+      }
+    } catch (error) {
+      console.error('Error handling call answer:', error);
+      setError('Failed to establish video call connection');
+    }
+  };
+
+  // Handle ICE candidate
+  const handleIceCandidate = async (candidateData) => {
+    try {
+      if (peerConnectionRef.current) {
+        await peerConnectionRef.current.addIceCandidate(candidateData.candidate);
+      }
+    } catch (error) {
+      console.error('Error handling ICE candidate:', error);
+    }
+  };
+
+  // End video call
+  const endVideoCall = () => {
+    setIsVideoCallActive(false);
+    setIsIncomingCall(false);
+    setIncomingCallData(null);
+    setCallStartTime(null);
+    setIsConnecting(false);
+    
+    // Send end call signal
+    if (socket && otherUser) {
+      socket.send(JSON.stringify({
+        type: "video_call_end",
+        chat_room_id: chatRoomId,
+        target_user_id: otherUser.id
+      }));
+    }
+    
+    cleanupMediaStream();
+  };
+
+  // Decline incoming call
+  const declineCall = () => {
+    setIsIncomingCall(false);
+    setIncomingCallData(null);
+    
+    if (socket && incomingCallData) {
+      socket.send(JSON.stringify({
+        type: "video_call_declined",
+        chat_room_id: chatRoomId,
+        target_user_id: incomingCallData.caller_id
+      }));
+    }
+  };
+
+  // Toggle video
+  const toggleVideo = async () => {
+    if (!localStream || !hasVideoDevices) return;
+    
+    try {
+      const videoTrack = localStream.getVideoTracks()[0];
+      if (videoTrack) {
+        videoTrack.enabled = !videoTrack.enabled;
+        setIsVideoEnabled(videoTrack.enabled);
+      }
+    } catch (error) {
+      console.error('Error toggling video:', error);
+      setError('Failed to toggle video.');
+    }
+  };
+
+  // Toggle audio
+  const toggleAudio = async () => {
+    if (!localStream || !hasAudioDevices) return;
+    
+    try {
+      const audioTrack = localStream.getAudioTracks()[0];
+      if (audioTrack) {
+        audioTrack.enabled = !audioTrack.enabled;
+        setIsAudioEnabled(audioTrack.enabled);
+      }
+    } catch (error) {
+      console.error('Error toggling audio:', error);
+      setError('Failed to toggle audio.');
+    }
+  };
+
+  // Toggle fullscreen
+  const toggleFullScreen = () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(err => {
+        console.error('Error attempting to enable fullscreen:', err);
+      });
+      setIsFullScreen(true);
+    } else {
+      if (document.exitFullscreen) {
+        document.exitFullscreen();
+        setIsFullScreen(false);
+      }
+    }
+  };
+
+  // Format call duration
+  const formatCallDuration = () => {
+    if (!callStartTime) return "00:00";
+    const seconds = Math.floor((Date.now() - callStartTime.getTime()) / 1000);
+    const minutes = Math.floor(seconds / 60);
+    const remainingSeconds = seconds % 60;
+    return `${minutes.toString().padStart(2, '0')}:${remainingSeconds.toString().padStart(2, '0')}`;
   };
 
   // Initialize current user
@@ -211,250 +406,12 @@ const ClientChatPage = () => {
 
       return () => {
         cleanupMediaStream();
-        if (peerConnection) {
-          peerConnection.close();
-        }
       };
     } catch (err) {
       console.error("Error parsing user data:", err);
       navigate("/login");
     }
   }, [navigate, token]);
-
-  // Get ICE servers
-  useEffect(() => {
-    const getIceServers = async () => {
-      try {
-        const response = await axios.get(`${BASE_URL}ice-servers/`, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        setIceServers(response.data.servers || []);
-      } catch (err) {
-        console.error("Error getting ICE servers:", err);
-        // Fallback to public STUN servers
-        setIceServers([
-          { urls: "stun:stun.l.google.com:19302" },
-          { urls: "stun:stun1.l.google.com:19302" }
-        ]);
-      }
-    };
-    
-    if (token) {
-      getIceServers();
-    }
-  }, [token]);
-
-  // Create peer connection
-  const createPeerConnection = async () => {
-    try {
-      const configuration = {
-        iceServers: iceServers,
-        iceCandidatePoolSize: 10,
-      };
-
-      const pc = new RTCPeerConnection(configuration);
-      setPeerConnection(pc);
-
-      // Add local stream to connection
-      const stream = await initializeMediaStream();
-      if (stream) {
-        stream.getTracks().forEach(track => {
-          pc.addTrack(track, stream);
-        });
-      }
-
-      // Set up remote stream handling
-      pc.ontrack = (event) => {
-        if (event.streams && event.streams[0]) {
-          setRemoteStream(event.streams[0]);
-          if (remoteVideoRef.current) {
-            remoteVideoRef.current.srcObject = event.streams[0];
-          }
-        }
-      };
-
-      pc.onicecandidate = (event) => {
-        if (event.candidate && socket) {
-          socket.send(JSON.stringify({
-            type: 'ice_candidate',
-            candidate: event.candidate,
-            chat_room_id: chatRoomId,
-          }));
-        }
-      };
-
-      pc.onconnectionstatechange = () => {
-        console.log('Connection state:', pc.connectionState);
-        if (pc.connectionState === 'disconnected' || 
-            pc.connectionState === 'failed') {
-          endVideoCall();
-        }
-      };
-
-      return pc;
-    } catch (error) {
-      console.error('Error creating peer connection:', error);
-      setError('Failed to initialize video call');
-      return null;
-    }
-  };
-
-  // Start video call
-  const startVideoCall = async () => {
-    try {
-      const pc = await createPeerConnection();
-      if (!pc) return;
-
-      // Create data channel for signaling
-      const dc = pc.createDataChannel('chat');
-      setDataChannel(dc);
-
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-
-      if (socket && socket.readyState === WebSocket.OPEN) {
-        socket.send(JSON.stringify({
-          type: 'video_call_offer',
-          chat_room_id: chatRoomId,
-          caller_id: currentUser.id,
-          caller_name: `${currentUser.first_name} ${currentUser.last_name}`,
-          offer: offer,
-        }));
-      }
-
-      setIsVideoCallActive(true);
-      setCallStartTime(new Date());
-    } catch (error) {
-      console.error('Error starting call:', error);
-      setError(error.message || 'Failed to start video call');
-      endVideoCall();
-    }
-  };
-
-  // Answer video call
-  const answerVideoCall = async () => {
-    if (!call?.offer) return;
-    
-    try {
-      const pc = await createPeerConnection();
-      if (!pc) return;
-
-      pc.ondatachannel = (event) => {
-        setDataChannel(event.channel);
-      };
-
-      await pc.setRemoteDescription(new RTCSessionDescription(call.offer));
-      const answer = await pc.createAnswer();
-      await pc.setLocalDescription(answer);
-
-      if (socket && socket.readyState === WebSocket.OPEN) {
-        socket.send(JSON.stringify({
-          type: 'video_call_answer',
-          chat_room_id: chatRoomId,
-          answer: answer,
-        }));
-      }
-
-      setIsVideoCallActive(true);
-      setIsIncomingCall(false);
-      setCallStartTime(new Date());
-    } catch (error) {
-      console.error('Error answering call:', error);
-      setError(error.message || 'Failed to answer video call');
-      endVideoCall();
-    }
-  };
-
-  // End video call
-  const endVideoCall = () => {
-    if (peerConnection) {
-      peerConnection.close();
-      setPeerConnection(null);
-    }
-    if (dataChannel) {
-      dataChannel.close();
-      setDataChannel(null);
-    }
-    setIsVideoCallActive(false);
-    setIsIncomingCall(false);
-    setParticipants([]);
-    setCallStartTime(null);
-    cleanupMediaStream();
-  };
-
-  // Toggle video
-  const toggleVideo = async () => {
-    if (!localStream) return;
-    
-    try {
-      const videoTracks = localStream.getVideoTracks();
-      if (videoTracks.length > 0) {
-        const newState = !videoTracks[0].enabled;
-        videoTracks[0].enabled = newState;
-        setIsVideoEnabled(newState);
-        
-        // Notify other participant
-        if (dataChannel && dataChannel.readyState === 'open') {
-          dataChannel.send(JSON.stringify({
-            type: 'video_toggle',
-            state: newState
-          }));
-        }
-      }
-    } catch (error) {
-      console.error('Error toggling video:', error);
-      setError('Failed to toggle video');
-    }
-  };
-
-  // Toggle audio
-  const toggleAudio = async () => {
-    if (!localStream) return;
-    
-    try {
-      const audioTracks = localStream.getAudioTracks();
-      if (audioTracks.length > 0) {
-        const newState = !audioTracks[0].enabled;
-        audioTracks[0].enabled = newState;
-        setIsAudioEnabled(newState);
-        
-        // Notify other participant
-        if (dataChannel && dataChannel.readyState === 'open') {
-          dataChannel.send(JSON.stringify({
-            type: 'audio_toggle',
-            state: newState
-          }));
-        }
-      }
-    } catch (error) {
-      console.error('Error toggling audio:', error);
-      setError('Failed to toggle audio');
-    }
-  };
-
-  // Toggle fullscreen
-  const toggleFullScreen = () => {
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen().catch(err => {
-        console.error('Error attempting to enable fullscreen:', err);
-      });
-      setIsFullScreen(true);
-    } else {
-      if (document.exitFullscreen) {
-        document.exitFullscreen();
-        setIsFullScreen(false);
-      }
-    }
-  };
-
-  // Format call duration
-  const formatCallDuration = () => {
-    if (!callStartTime) return "00:00";
-    const seconds = Math.floor((Date.now() - callStartTime.getTime()) / 1000);
-    const minutes = Math.floor(seconds / 60);
-    const remainingSeconds = seconds % 60;
-    return `${minutes.toString().padStart(2, '0')}:${remainingSeconds.toString().padStart(2, '0')}`;
-  };
 
   // WebSocket connection management
   useEffect(() => {
@@ -500,34 +457,28 @@ const ClientChatPage = () => {
             setTimeout(() => setTypingStatus(null), 2000);
           }
           break;
-        case 'video_call_offer':
+        case "video_call_offer":
           if (data.caller_id !== currentUser.id) {
-            setCall({
-              offer: data.offer,
-              caller_id: data.caller_id,
-              caller_name: data.caller_name
-            });
+            setIncomingCallData(data);
             setIsIncomingCall(true);
-            setError(`${data.caller_name || 'Someone'} is calling...`);
           }
           break;
-        case 'video_call_answer':
-          if (peerConnection && data.answer) {
-            await peerConnection.setRemoteDescription(
-              new RTCSessionDescription(data.answer)
-            );
+        case "video_call_answer":
+          if (peerConnectionRef.current) {
+            handleCallAnswer(data);
           }
           break;
-        case 'ice_candidate':
-          if (peerConnection && data.candidate) {
-            try {
-              await peerConnection.addIceCandidate(
-                new RTCIceCandidate(data.candidate)
-              );
-            } catch (err) {
-              console.error('Error adding ICE candidate:', err);
-            }
+        case "ice_candidate":
+          if (peerConnectionRef.current) {
+            handleIceCandidate(data);
           }
+          break;
+        case "video_call_end":
+          endVideoCall();
+          break;
+        case "video_call_declined":
+          setError("Call was declined");
+          endVideoCall();
           break;
         default:
           console.log("Unhandled message type:", data.type);
@@ -550,7 +501,7 @@ const ClientChatPage = () => {
         ws.close();
       }
     };
-  }, [chatRoomId, currentUser, token, otherUser, peerConnection]);
+  }, [chatRoomId, currentUser, token, otherUser]);
 
   // Fetch chat data
   const fetchChatData = async () => {
@@ -732,23 +683,6 @@ const ClientChatPage = () => {
     );
   }
 
-  if (error && !isIncomingCall) {
-    return (
-      <div className="flex flex-col items-center justify-center h-screen bg-gray-100 p-4">
-        <div className="bg-white p-6 rounded-lg shadow-md max-w-md w-full text-center">
-          <h2 className="text-xl font-bold text-red-600 mb-2">Error</h2>
-          <p className="text-gray-700 mb-4">{error}</p>
-          <button
-            onClick={() => navigate("/customer/cases")}
-            className="bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded"
-          >
-            Back to Cases
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   if (!currentUser || !chatRoom) {
     return null;
   }
@@ -876,8 +810,7 @@ const ClientChatPage = () => {
                 <FontAwesomeIcon icon={faVideo} className="text-4xl text-green-600 mb-2" />
                 <h3 className="text-lg font-semibold">Incoming Video Call</h3>
                 <p className="text-gray-600">
-                  
-                  {otherUser?.first_name} {otherUser?.last_name} is calling...
+                  {incomingCallData?.caller_name || `${otherUser?.first_name} ${otherUser?.last_name}`} is calling...
                 </p>
               </div>
               
@@ -891,7 +824,7 @@ const ClientChatPage = () => {
                 </button>
                 
                 <button
-                  onClick={() => setIsIncomingCall(false)}
+                  onClick={declineCall}
                   className="bg-red-600 hover:bg-red-700 text-white px-6 py-2 rounded-full"
                 >
                   <FontAwesomeIcon icon={faPhoneSlash} className="mr-2" />
@@ -929,7 +862,7 @@ const ClientChatPage = () => {
 
         <div className="flex items-center">
           <div className="relative">
-            {otherUser?.role === "customer" ? (
+            {otherUser?.role === "lawyer" ? (
               <FontAwesomeIcon
                 icon={faUserTie}
                 className="w-8 h-8 rounded-full bg-white text-red-800 p-2"
@@ -952,17 +885,6 @@ const ClientChatPage = () => {
         </div>
 
         <div className="flex items-center space-x-4">
-          {currentUser?.role === "customer" && (
-            <button
-              onClick={startVideoCall}
-              disabled={isVideoCallActive || !hasVideoDevices}
-              className="bg-green-600 hover:bg-green-700 text-white px-3 py-2 rounded-full disabled:opacity-50"
-              title={hasVideoDevices ? "Start Video Call" : "No video devices available"}
-            >
-              <FontAwesomeIcon icon={faVideo} />
-            </button>
-          )}
-          
           <div>
             <p className="text-sm">Case: {chatRoom?.case_number || "N/A"}</p>
           </div>
@@ -1186,6 +1108,7 @@ const ClientChatPage = () => {
     </div>
   );
 };
+
 
 export default ClientChatPage;
 
