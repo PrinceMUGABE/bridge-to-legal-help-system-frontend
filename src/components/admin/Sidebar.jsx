@@ -45,6 +45,9 @@ function Sidebar() {
     { id: 4, name: "Legal Professional", path: "/admin/drivers", icon: <BsFillPersonLinesFill className="text-xl text-orange-400" /> },
     { id: 5, name: "Cases", path: "/admin/cases", icon: <RiFileList3Fill className="text-xl text-orange-400" /> },
     { id: 6, name: "Feedbacks", path: "/admin/feedbacks", icon: <MdFeedback className="text-xl text-orange-400" /> },
+    { id: 6, name: "Articcles", path: "/admin/articles", icon: <MdFeedback className="text-xl text-orange-400" /> },
+    { id: 6, name: "FAQ", path: "/admin/faq", icon: <MdFeedback className="text-xl text-orange-400" /> },
+    { id: 6, name: "Templates", path: "/admin/templates", icon: <MdFeedback className="text-xl text-orange-400" /> },
     { id: 7, name: "Profile", path: `/admin/profile/${userId}`, icon: <FaUserCircle className="text-xl text-orange-400" /> },
   ];
 

@@ -54,9 +54,13 @@ import Client_Register_Page from "./components/pages/customer/registrationPage.j
 import Customer_Manage_Cases from "./components/pages/customer/manageCases.jsx";
 import ClientChatPage from "./components/pages/customer/case_chat_page.jsx";
 import LaywerChatPage from "./components/pages/driver/case_chat_page.jsx";
-import LegalArticlesPage from "./components/library/legal_services.jsx";
-import FAQPage from "./components/library/Fqa_page.jsx";
+import LegalArticlesPage from "./components/library/Legal_Articles_Page.jsx";
+import FAQPage from "./components/library/Fqa_Page.jsx";
 import Templates_Page from "./components/library/templates.jsx";
+import Manage_Articles from "./components/pages/admin/manage_articles.jsx";
+import Manage_FAQs from "./components/pages/admin/manage_faq.jsx";
+import Manage_Templates from "./components/pages/admin/manage_templates.jsx";
+// import findLawyer from "./components/library/lawyers.jsx";
 
 
 
@@ -90,6 +94,7 @@ const App = () => {
           <Route path="/legal-articles" element={<LegalArticlesPage />} />
           <Route path="/faq" element={<FAQPage />} />
           <Route path="/templates" element={<Templates_Page />} />
+          <Route path="/find-lawyer" element={<findLawyer />} />
 
           {/* End Home view */}
 
@@ -106,6 +111,9 @@ const App = () => {
             <Route path="/admin/createRelocation" element={<Admin_Create_Relocation />} />
             <Route path="/admin/clients" element={<Admin_Manage_clients />} />
             <Route path="/admin/cases" element={<Admin_Manage_Cases />} />
+            <Route path="/admin/articles" element={<Manage_Articles />} />
+            <Route path="/admin/faq" element={<Manage_FAQs />} />
+            <Route path="/admin/templates" element={<Manage_Templates />} />
 
 
             <Route path="/admin/drivers" element={<Admin_Manage_Drivers />} />
