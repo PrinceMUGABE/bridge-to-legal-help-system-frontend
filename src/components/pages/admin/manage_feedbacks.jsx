@@ -41,6 +41,7 @@ import {
   BarChart,
   Bar,
 } from "recharts";
+import Logo from "../../../assets/pictures/logo1.jpeg";
 
 class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -196,36 +197,201 @@ function Admin_Manage_Feedbacks() {
     }
   };
 
-  const handleDownload = {
-    PDF: () => {
-      const doc = new jsPDF();
-      doc.autoTable({ html: "#feedback-table" });
-      doc.save("feedbacks.pdf");
-    },
-    Excel: () => {
-      const workbook = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(
-        workbook,
-        XLSX.utils.json_to_sheet(feedbackData),
-        "Feedbacks"
-      );
-      XLSX.writeFile(workbook, "feedbacks.xlsx");
-    },
-    CSV: () => {
-      const csvContent =
-        "data:text/csv;charset=utf-8," +
-        Object.keys(feedbackData[0]).join(",") +
-        "\n" +
-        feedbackData.map((row) => Object.values(row).join(",")).join("\n");
-      const link = document.createElement("a");
-      link.setAttribute("href", encodeURI(csvContent));
-      link.setAttribute("download", "feedbacks.csv");
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-    },
-  };
+// Place this enhanced handleDownload object in your Admin_Manage_Feedbacks component
+// Replace the existing handleDownload definition with this version
 
+const handleDownload = {
+  PDF: () => {
+    const doc = new jsPDF();
+    
+    // Add logo (convert to base64 if needed)
+    try {
+      doc.addImage(Logo, 'JPEG', 15, 15, 30, 30);
+    } catch (error) {
+      console.warn('Could not add logo to PDF:', error);
+    }
+    
+    // Header
+    doc.setFontSize(20);
+    doc.setTextColor(255, 107, 107); // Orange color similar to your theme
+    doc.text('FEEDBACK MANAGEMENT REPORT', 50, 25);
+    
+    doc.setFontSize(12);
+    doc.setTextColor(0, 0, 0);
+    doc.text(`Generated on: ${new Date().toLocaleDateString()}`, 50, 35);
+    doc.text(`Total Records: ${filteredData.length}`, 50, 42);
+    
+    // Executive Summary
+    doc.setFontSize(14);
+    doc.setTextColor(255, 107, 107);
+    doc.text('Executive Summary', 15, 60);
+    
+    doc.setFontSize(10);
+    doc.setTextColor(0, 0, 0);
+    doc.text(`Total Clients: ${filteredData.length}`, 30, 70);
+    doc.text(`Active Clients: ${filteredData.filter(f => f.rating >= 4).length}`, 30, 77);
+    doc.text(`Average Rating: ${summaryStats.averageRating}`, 30, 84);
+    
+    // Client Status Breakdown
+    doc.setFontSize(12);
+    doc.setTextColor(255, 107, 107);
+    doc.text('Client Status Breakdown:', 30, 115);
+    
+    doc.setFontSize(10);
+    doc.setTextColor(0, 0, 0);
+    doc.text(`Active: ${filteredData.filter(f => f.rating >= 4).length}`, 30, 125);
+    doc.text(`Inactive: ${filteredData.filter(f => f.rating < 4).length}`, 30, 132);
+    
+    // Client Details Table
+    doc.setFontSize(12);
+    doc.setTextColor(255, 107, 107);
+    doc.text('Client Details', 30, 150);
+    
+    // Prepare table data
+    const tableData = filteredData.map((feedback, index) => [
+      index + 1,
+      feedback.created_by?.phone_number || 'N/A',
+      feedback.case?.case_number || 'N/A',
+      feedback.rating.toString(),
+      feedback.rating >= 4 ? 'Active' : 'Inactive',
+      new Date(feedback.created_at).toLocaleDateString()
+    ]);
+    
+    doc.autoTable({
+      head: [['No.', 'Phone Number', 'Case Number', 'Rating', 'Status', 'Date']],
+      body: tableData,
+      startY: 160,
+      theme: 'grid',
+      headStyles: {
+        fillColor: [255, 107, 107],
+        textColor: [255, 255, 255],
+        fontSize: 8,
+        fontStyle: 'bold'
+      },
+      bodyStyles: {
+        fontSize: 8,
+        textColor: [0, 0, 0]
+      },
+      columnStyles: {
+        0: { cellWidth: 15 },
+        1: { cellWidth: 25 },
+        2: { cellWidth: 25 },
+        3: { cellWidth: 15 },
+        4: { cellWidth: 25 },
+        5: { cellWidth: 25 },
+        6: { cellWidth: 20 },
+        7: { cellWidth: 25 }
+      },
+      margin: { left: 15, right: 15 }
+    });
+    
+    // Footer
+    const pageHeight = doc.internal.pageSize.height;
+    doc.setFontSize(8);
+    doc.setTextColor(128, 128, 128);
+    doc.text(`Feedback Management Report - Page 1 of 1`, 15, pageHeight - 15);
+    doc.text(`Generated on ${new Date().toLocaleString()}`, 15, pageHeight - 8);
+    
+    doc.save('feedbacks-report.pdf');
+  },
+  
+  Excel: () => {
+    const workbook = XLSX.utils.book_new();
+    
+    // Summary Sheet
+    const summaryData = [
+      ['FEEDBACK MANAGEMENT REPORT'],
+      [''],
+      [`Generated on: ${new Date().toLocaleDateString()}`],
+      [`Total Records: ${filteredData.length}`],
+      [''],
+      ['Executive Summary'],
+      [`Total Clients: ${filteredData.length}`],
+      [`Active Clients: ${filteredData.filter(f => f.rating >= 4).length}`],
+      [`Average Rating: ${summaryStats.averageRating}`],
+
+      [''],
+      ['Client Status Breakdown:'],
+      [`Active: ${filteredData.filter(f => f.rating >= 4).length}`],
+      [`Inactive: ${filteredData.filter(f => f.rating < 4).length}`]
+    ];
+    
+    const summarySheet = XLSX.utils.aoa_to_sheet(summaryData);
+    XLSX.utils.book_append_sheet(workbook, summarySheet, 'Summary');
+    
+    // Detailed Data Sheet
+    const detailedData = filteredData.map((feedback, index) => ({
+      'No.': index + 1,
+      'Phone Number': feedback.created_by?.phone_number || 'N/A',
+      'Email': feedback.created_by?.email || 'N/A',
+      'Case Number': feedback.case?.case_number || 'N/A',
+      'Case Title': feedback.case?.title || 'N/A',
+      'Rating': feedback.rating,
+      'Comment': feedback.comment,
+      'Status': feedback.rating >= 4 ? 'Active' : 'Inactive',
+      'Date Created': new Date(feedback.created_at).toLocaleDateString(),
+      'Time Created': new Date(feedback.created_at).toLocaleTimeString()
+    }));
+    
+    const detailedSheet = XLSX.utils.json_to_sheet(detailedData);
+    XLSX.utils.book_append_sheet(workbook, detailedSheet, 'Client Details');
+    
+    // Rating Statistics Sheet
+    const ratingStats = [1, 2, 3, 4, 5].map(rating => ({
+      'Rating': `${rating} Star${rating > 1 ? 's' : ''}`,
+      'Count': filteredData.filter(f => f.rating === rating).length,
+      'Percentage': `${((filteredData.filter(f => f.rating === rating).length / filteredData.length) * 100).toFixed(1)}%`
+    }));
+    
+    const statsSheet = XLSX.utils.json_to_sheet(ratingStats);
+    XLSX.utils.book_append_sheet(workbook, statsSheet, 'Rating Statistics');
+    
+    XLSX.writeFile(workbook, 'feedbacks-report.xlsx');
+  },
+  
+  CSV: () => {
+    // Prepare CSV data with report header
+    const reportHeader = [
+      ['FEEDBACK MANAGEMENT REPORT'],
+      [`Generated on: ${new Date().toLocaleDateString()}`],
+      [`Total Records: ${filteredData.length}`],
+      [''],
+      ['Executive Summary'],
+      [`Total Clients: ${filteredData.length}`],
+      [`Active Clients: ${filteredData.filter(f => f.rating >= 4).length}`],
+      [`Average Rating: ${summaryStats.averageRating}`],
+      [''],
+      ['Client Details'],
+      ['No.', 'Phone Number', 'Email', 'Case Number', 'Rating', 'Comment', 'Status', 'Date']
+    ];
+    
+    const csvData = filteredData.map((feedback, index) => [
+      index + 1,
+      feedback.created_by?.phone_number || 'N/A',
+      feedback.created_by?.email || 'N/A',
+      feedback.case?.case_number || 'N/A',
+      feedback.rating,
+      `"${feedback.comment.replace(/"/g, '""')}"`, // Escape quotes in comments
+      feedback.rating >= 4 ? 'Active' : 'Inactive',
+      new Date(feedback.created_at).toLocaleDateString()
+    ]);
+    
+    // Combine header and data
+    const allData = [...reportHeader, ...csvData];
+    
+    const csvContent = "data:text/csv;charset=utf-8," + 
+      allData.map(row => 
+        Array.isArray(row) ? row.join(",") : row
+      ).join("\n");
+    
+    const link = document.createElement("a");
+    link.setAttribute("href", encodeURI(csvContent));
+    link.setAttribute("download", "feedbacks-report.csv");
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
+};
   const handleAddUpdateFeedback = async (e) => {
     e.preventDefault();
     try {

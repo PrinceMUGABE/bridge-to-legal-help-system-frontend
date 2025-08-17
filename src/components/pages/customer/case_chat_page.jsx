@@ -62,6 +62,7 @@ const ClientChatPage = () => {
   const [callStartTime, setCallStartTime] = useState(null);
   const [isConnecting, setIsConnecting] = useState(false);
   const [incomingCallData, setIncomingCallData] = useState(null);
+  const [isCallInitiator, setIsCallInitiator] = useState(false);
 
   // Configuration
   const BASE_URL = "http://127.0.0.1:8000/chat/";
@@ -74,6 +75,33 @@ const ClientChatPage = () => {
     { urls: "stun:stun2.l.google.com:19302" },
   ];
 
+  const debugWebSocketMessage = (data) => {
+  console.group("WebSocket Message Debug");
+  console.log("Message type:", data.type);
+  console.log("Full message:", data);
+  
+  if (data.type === "video_call_offer") {
+    console.log("Offer present:", !!data.offer);
+    console.log("Offer structure:", data.offer);
+    if (data.offer) {
+      console.log("Offer has SDP:", !!data.offer.sdp);
+      console.log("Offer has type:", !!data.offer.type);
+      console.log("Offer type value:", data.offer.type);
+    }
+  }
+  
+  if (data.type === "video_call_answer") {
+    console.log("Answer present:", !!data.answer);
+    console.log("Answer structure:", data.answer);
+    if (data.answer) {
+      console.log("Answer has SDP:", !!data.answer.sdp);
+      console.log("Answer has type:", !!data.answer.type);
+    }
+  }
+  
+  console.groupEnd();
+};
+
   // Check media devices availability
   const checkMediaDevices = async () => {
     try {
@@ -83,8 +111,12 @@ const ClientChatPage = () => {
       }
 
       const devices = await navigator.mediaDevices.enumerateDevices();
-      const videoDevices = devices.filter(device => device.kind === 'videoinput');
-      const audioDevices = devices.filter(device => device.kind === 'audioinput');
+      const videoDevices = devices.filter(
+        (device) => device.kind === "videoinput"
+      );
+      const audioDevices = devices.filter(
+        (device) => device.kind === "audioinput"
+      );
 
       setHasVideoDevices(videoDevices.length > 0);
       setHasAudioDevices(audioDevices.length > 0);
@@ -109,7 +141,7 @@ const ClientChatPage = () => {
 
       const constraints = {
         video: hasVideoDevices && video,
-        audio: hasAudioDevices && audio
+        audio: hasAudioDevices && audio,
       };
 
       const stream = await navigator.mediaDevices.getUserMedia(constraints);
@@ -122,14 +154,16 @@ const ClientChatPage = () => {
       return stream;
     } catch (err) {
       console.error("Error getting media stream:", err);
-      
+
       let errorMessage = "Could not access media devices: ";
-      if (err.name === 'NotAllowedError') {
-        errorMessage += "Permissions denied. Please allow camera/microphone access.";
-      } else if (err.name === 'NotFoundError') {
+      if (err.name === "NotAllowedError") {
+        errorMessage +=
+          "Permissions denied. Please allow camera/microphone access.";
+      } else if (err.name === "NotFoundError") {
         errorMessage += "No media devices found.";
-      } else if (err.name === 'NotReadableError') {
-        errorMessage += "Camera/microphone is already in use by another application.";
+      } else if (err.name === "NotReadableError") {
+        errorMessage +=
+          "Camera/microphone is already in use by another application.";
       } else {
         errorMessage += err.message;
       }
@@ -142,11 +176,11 @@ const ClientChatPage = () => {
   // Clean up media streams and peer connection
   const cleanupMediaStream = () => {
     if (localStream) {
-      localStream.getTracks().forEach(track => track.stop());
+      localStream.getTracks().forEach((track) => track.stop());
       setLocalStream(null);
     }
     if (remoteStream) {
-      remoteStream.getTracks().forEach(track => track.stop());
+      remoteStream.getTracks().forEach((track) => track.stop());
       setRemoteStream(null);
     }
     if (peerConnectionRef.current) {
@@ -159,16 +193,20 @@ const ClientChatPage = () => {
   const createPeerConnection = () => {
     try {
       const peerConnection = new RTCPeerConnection({ iceServers });
-      peerConnectionRef.current = peerConnection;
-      
+
       peerConnection.onicecandidate = (event) => {
-        if (event.candidate && socket) {
-          socket.send(JSON.stringify({
-            type: "ice_candidate",
-            candidate: event.candidate,
-            chat_room_id: chatRoomId,
-            target_user_id: incomingCallData?.caller_id || otherUser?.id
-          }));
+        if (event.candidate && socket && socket.readyState === WebSocket.OPEN) {
+          console.log("Sending ICE candidate:", event.candidate);
+          socket.send(
+            JSON.stringify({
+              type: "ice_candidate",
+              candidate: event.candidate,
+              chat_room_id: chatRoomId,
+              target_user_id: otherUser?.id || incomingCallData?.caller_id,
+            })
+          );
+        } else if (!event.candidate) {
+          console.log("ICE gathering completed");
         }
       };
 
@@ -182,24 +220,33 @@ const ClientChatPage = () => {
       };
 
       peerConnection.onconnectionstatechange = () => {
-        console.log("Connection state changed:", peerConnection.connectionState);
-        if (peerConnection.connectionState === 'connected') {
+        console.log(
+          "Connection state changed:",
+          peerConnection.connectionState
+        );
+        if (peerConnection.connectionState === "connected") {
           setIsConnecting(false);
           setCallStartTime(new Date());
-        } else if (peerConnection.connectionState === 'disconnected' || 
-                   peerConnection.connectionState === 'failed') {
-          endVideoCall();
+          setError(null);
+        } else if (
+          peerConnection.connectionState === "disconnected" ||
+          peerConnection.connectionState === "failed"
+        ) {
+          console.log("Peer connection failed or disconnected");
+          setError("Connection lost. Call ended.");
+          setTimeout(() => endVideoCall(), 1000);
         }
       };
 
       peerConnection.oniceconnectionstatechange = () => {
         console.log("ICE connection state:", peerConnection.iceConnectionState);
-        if (peerConnection.iceConnectionState === 'failed') {
-          // Restart ICE
+        if (peerConnection.iceConnectionState === "failed") {
+          console.log("ICE connection failed, attempting restart");
           peerConnection.restartIce();
         }
       };
 
+      peerConnectionRef.current = peerConnection;
       return peerConnection;
     } catch (error) {
       console.error("Error creating peer connection:", error);
@@ -208,101 +255,175 @@ const ClientChatPage = () => {
     }
   };
 
-  // Answer video call
-  const answerVideoCall = async () => {
-    if (!incomingCallData) return;
-    
-    try {
-      setIsConnecting(true);
-      setError(null);
-
-      // Get user media
-      const stream = await initializeMediaStream(isVideoEnabled, isAudioEnabled);
-      if (!stream) {
-        setIsConnecting(false);
+const answerVideoCall = async () => {
+    if (!incomingCallData) {
+        setError("No incoming call data available");
         return;
-      }
-
-      // Create peer connection
-      const peerConnection = createPeerConnection();
-      if (!peerConnection) {
-        setIsConnecting(false);
-        return;
-      }
-
-      // Add local stream to peer connection
-      stream.getTracks().forEach(track => {
-        peerConnection.addTrack(track, stream);
-      });
-
-      // Set remote description from the offer
-      await peerConnection.setRemoteDescription(incomingCallData.offer);
-
-      // Create answer
-      const answer = await peerConnection.createAnswer();
-      await peerConnection.setLocalDescription(answer);
-
-      // Send answer through WebSocket
-      if (socket) {
-        socket.send(JSON.stringify({
-          type: "video_call_answer",
-          answer: answer,
-          chat_room_id: chatRoomId,
-          target_user_id: incomingCallData.caller_id
-        }));
-      }
-
-      setIsVideoCallActive(true);
-      setIsIncomingCall(false);
-      setCallStartTime(new Date());
-    } catch (error) {
-      console.error('Error answering call:', error);
-      setError('Failed to answer video call. Please try again.');
-      setIsConnecting(false);
-      endVideoCall();
     }
-  };
 
-  // Handle incoming call answer
+    try {
+        setIsConnecting(true);
+        setError(null);
+
+        console.log("Incoming call offer:", incomingCallData.offer);
+        
+        // Validate offer
+        if (!incomingCallData.offer || !incomingCallData.offer.sdp) {
+            throw new Error("Invalid offer: missing SDP");
+        }
+
+        // Initialize media stream
+        const stream = await initializeMediaStream(isVideoEnabled, isAudioEnabled);
+        if (!stream) {
+            throw new Error("Failed to access media devices");
+        }
+
+        // Create peer connection
+        const peerConnection = createPeerConnection();
+        if (!peerConnection) {
+            throw new Error("Failed to create peer connection");
+        }
+
+        // Add tracks
+        stream.getTracks().forEach(track => {
+            peerConnection.addTrack(track, stream);
+        });
+
+        // Set remote description
+        await peerConnection.setRemoteDescription(
+            new RTCSessionDescription(incomingCallData.offer)
+        );
+
+        // Create answer
+        const answer = await peerConnection.createAnswer();
+        await peerConnection.setLocalDescription(answer);
+
+        // Send answer
+        if (socket && socket.readyState === WebSocket.OPEN) {
+            const answerMessage = {
+                type: "video_call_answer",
+                answer: {
+                    type: answer.type,
+                    sdp: answer.sdp
+                },
+                chat_room_id: chatRoomId,
+                target_user_id: incomingCallData.caller_id
+            };
+            socket.send(JSON.stringify(answerMessage));
+        }
+
+        setIsVideoCallActive(true);
+        setIsIncomingCall(false);
+        setIncomingCallData(null);
+        
+    } catch (error) {
+        console.error("Error answering call:", error);
+        setError(`Call failed: ${error.message}`);
+        endVideoCall();
+    } finally {
+        setIsConnecting(false);
+    }
+};
+
+
+  // Handle incoming call answer - ROBUST VERSION
   const handleCallAnswer = async (answerData) => {
     try {
-      if (peerConnectionRef.current) {
-        await peerConnectionRef.current.setRemoteDescription(answerData.answer);
+      if (!peerConnectionRef.current) {
+        console.error("No peer connection available");
+        return;
       }
+
+      console.log("Answer data received:", answerData);
+
+      // Handle different possible answer data structures
+      let answerSdp;
+      let answerType = "answer";
+
+      if (answerData.answer) {
+        // Case 1: answer is an object with sdp property
+        if (typeof answerData.answer === "object" && answerData.answer.sdp) {
+          answerSdp = answerData.answer.sdp;
+          answerType = answerData.answer.type || "answer";
+        }
+        // Case 2: answer is a string (SDP directly)
+        else if (typeof answerData.answer === "string") {
+          answerSdp = answerData.answer;
+        }
+      } else if (answerData.sdp) {
+        // Case 3: SDP is at the root level
+        answerSdp = answerData.sdp;
+        answerType = answerData.type || "answer";
+      }
+
+      if (!answerSdp) {
+        throw new Error("No valid SDP found in answer data");
+      }
+
+      console.log("Using answer SDP:", answerSdp);
+
+      // Create proper RTCSessionDescription object
+      const answerDescription = new RTCSessionDescription({
+        type: answerType,
+        sdp: answerSdp,
+      });
+
+      await peerConnectionRef.current.setRemoteDescription(answerDescription);
+      console.log("Remote description set successfully");
     } catch (error) {
-      console.error('Error handling call answer:', error);
-      setError('Failed to establish video call connection');
+      console.error("Error handling call answer:", error);
+      setError(`Failed to establish video call connection: ${error.message}`);
     }
   };
 
-  // Handle ICE candidate
+  // Handle ICE candidate - ROBUST VERSION
   const handleIceCandidate = async (candidateData) => {
     try {
-      if (peerConnectionRef.current) {
-        await peerConnectionRef.current.addIceCandidate(candidateData.candidate);
+      if (!peerConnectionRef.current) {
+        console.error("No peer connection available for ICE candidate");
+        return;
       }
+
+      if (!candidateData.candidate) {
+        console.log("Empty ICE candidate received (end-of-candidates)");
+        return;
+      }
+
+      console.log("ICE candidate data received:", candidateData);
+
+      // The candidate should be in the correct format already
+      const candidate = new RTCIceCandidate(candidateData.candidate);
+
+      await peerConnectionRef.current.addIceCandidate(candidate);
+      console.log("ICE candidate added successfully");
     } catch (error) {
-      console.error('Error handling ICE candidate:', error);
+      console.error("Error handling ICE candidate:", error);
+      // Don't show user error for ICE candidate failures as they're usually not critical
     }
   };
 
   // End video call
   const endVideoCall = () => {
+    console.log("Ending video call");
+
     setIsVideoCallActive(false);
     setIsIncomingCall(false);
     setIncomingCallData(null);
     setCallStartTime(null);
     setIsConnecting(false);
-    
+    setIsCallInitiator(false); // Reset for lawyer side
+
     // Send end call signal
     if (socket && otherUser) {
-      socket.send(JSON.stringify({
-        type: "video_call_end",
-        chat_room_id: chatRoomId,
-        target_user_id: otherUser.id
-      }));
+      socket.send(
+        JSON.stringify({
+          type: "video_call_end",
+          chat_room_id: chatRoomId,
+          target_user_id: otherUser.id,
+        })
+      );
     }
-    
+
     cleanupMediaStream();
   };
 
@@ -310,20 +431,22 @@ const ClientChatPage = () => {
   const declineCall = () => {
     setIsIncomingCall(false);
     setIncomingCallData(null);
-    
+
     if (socket && incomingCallData) {
-      socket.send(JSON.stringify({
-        type: "video_call_declined",
-        chat_room_id: chatRoomId,
-        target_user_id: incomingCallData.caller_id
-      }));
+      socket.send(
+        JSON.stringify({
+          type: "video_call_declined",
+          chat_room_id: chatRoomId,
+          target_user_id: incomingCallData.caller_id,
+        })
+      );
     }
   };
 
   // Toggle video
   const toggleVideo = async () => {
     if (!localStream || !hasVideoDevices) return;
-    
+
     try {
       const videoTrack = localStream.getVideoTracks()[0];
       if (videoTrack) {
@@ -331,15 +454,15 @@ const ClientChatPage = () => {
         setIsVideoEnabled(videoTrack.enabled);
       }
     } catch (error) {
-      console.error('Error toggling video:', error);
-      setError('Failed to toggle video.');
+      console.error("Error toggling video:", error);
+      setError("Failed to toggle video.");
     }
   };
 
   // Toggle audio
   const toggleAudio = async () => {
     if (!localStream || !hasAudioDevices) return;
-    
+
     try {
       const audioTrack = localStream.getAudioTracks()[0];
       if (audioTrack) {
@@ -347,16 +470,16 @@ const ClientChatPage = () => {
         setIsAudioEnabled(audioTrack.enabled);
       }
     } catch (error) {
-      console.error('Error toggling audio:', error);
-      setError('Failed to toggle audio.');
+      console.error("Error toggling audio:", error);
+      setError("Failed to toggle audio.");
     }
   };
 
   // Toggle fullscreen
   const toggleFullScreen = () => {
     if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen().catch(err => {
-        console.error('Error attempting to enable fullscreen:', err);
+      document.documentElement.requestFullscreen().catch((err) => {
+        console.error("Error attempting to enable fullscreen:", err);
       });
       setIsFullScreen(true);
     } else {
@@ -373,7 +496,9 @@ const ClientChatPage = () => {
     const seconds = Math.floor((Date.now() - callStartTime.getTime()) / 1000);
     const minutes = Math.floor(seconds / 60);
     const remainingSeconds = seconds % 60;
-    return `${minutes.toString().padStart(2, '0')}:${remainingSeconds.toString().padStart(2, '0')}`;
+    return `${minutes.toString().padStart(2, "0")}:${remainingSeconds
+      .toString()
+      .padStart(2, "0")}`;
   };
 
   // Initialize current user
@@ -423,49 +548,67 @@ const ClientChatPage = () => {
     ws.onopen = () => {
       console.log("WebSocket connected");
       setSocket(ws);
-      ws.send(JSON.stringify({
-        type: "join",
-        user_id: currentUser.id.toString(),
-      }));
+      ws.send(
+        JSON.stringify({
+          type: "join",
+          user_id: currentUser.id.toString(),
+        })
+      );
     };
 
     ws.onmessage = async (e) => {
       const data = JSON.parse(e.data);
+      debugWebSocketMessage(data);
       console.log("WebSocket message received:", data);
 
       switch (data.type) {
-        case "chat_message": {
-          const formattedMessage = {
-            ...data.message,
-            sender: data.message.sender || {
-              id: data.message.sender_id,
-              first_name: data.message.sender_name?.split(" ")[0] || "",
-              last_name: data.message.sender_name?.split(" ")[1] || "",
-            },
-            created_at: data.message.created_at || new Date().toISOString(),
-            is_read: data.message.is_read || false,
-          };
-          setMessages((prev) => [...prev, formattedMessage]);
-          if (formattedMessage.sender.id !== currentUser.id) {
-            markMessageAsRead(formattedMessage.id);
-          }
-          break;
-        }
-        case "typing_status":
-          if (data.user_id !== currentUser.id) {
-            setTypingStatus(`${otherUser?.first_name || "User"} is typing...`);
-            setTimeout(() => setTypingStatus(null), 2000);
-          }
-          break;
         case "video_call_offer":
           if (data.caller_id !== currentUser.id) {
-            setIncomingCallData(data);
+            console.log("Received video call offer:", data);
+
+            // Ensure we have a valid offer structure
+            let offer = null;
+
+            // Case 1: offer is nested in data.offer
+            if (data.offer && data.offer.sdp && data.offer.type) {
+              offer = data.offer;
+            }
+            // Case 2: offer data is at root level (backward compatibility)
+            else if (data.sdp && data.type === "offer") {
+              offer = {
+                type: data.type,
+                sdp: data.sdp,
+              };
+            }
+
+            if (!offer) {
+              console.error("No valid offer found in message:", data);
+              setError("Received invalid call offer - missing WebRTC data");
+              break;
+            }
+
+            console.log("Valid offer extracted:", offer);
+
+            // Store the complete data for answering
+            setIncomingCallData({
+              caller_id: data.caller_id,
+              caller_name: data.caller_name || "Unknown caller",
+              offer: offer, // This is the properly formatted offer
+              chat_room_id: data.chat_room_id,
+              call_type: data.call_type || "video",
+            });
             setIsIncomingCall(true);
           }
           break;
+
         case "video_call_answer":
-          if (peerConnectionRef.current) {
-            handleCallAnswer(data);
+          // Only handle if we're the caller waiting for an answer
+          if (
+            data.target_user_id === currentUser.id &&
+            peerConnectionRef.current
+          ) {
+            console.log("Received video call answer:", data);
+            await handleCallAnswer(data);
           }
           break;
         case "ice_candidate":
@@ -504,6 +647,7 @@ const ClientChatPage = () => {
   }, [chatRoomId, currentUser, token, otherUser]);
 
   // Fetch chat data
+  // Fetch chat data - FIXED VERSION
   const fetchChatData = async () => {
     try {
       setIsLoading(true);
@@ -526,7 +670,8 @@ const ClientChatPage = () => {
         last_name: otherParticipant.full_name.split(" ")[1] || "",
         email: otherParticipant.email || "",
         role: otherParticipant.role,
-        phone_number: otherParticipant.phone_number || otherParticipant.phone || "",
+        phone_number:
+          otherParticipant.phone_number || otherParticipant.phone || "",
       });
 
       const messagesRes = await axios.get(
@@ -536,7 +681,15 @@ const ClientChatPage = () => {
         }
       );
 
-      setMessages(messagesRes.data || []);
+      console.log("Retrieved messages: ", messagesRes);
+
+      // FIX: Extract messages from the paginated response
+      const messagesData = messagesRes.data?.results || messagesRes.data || [];
+
+      // Ensure we have an array
+      const messagesList = Array.isArray(messagesData) ? messagesData : [];
+
+      setMessages(messagesList);
 
       try {
         await axios.post(
@@ -601,9 +754,9 @@ const ClientChatPage = () => {
     } catch (error) {
       console.error("Error sending message:", error);
       setError(
-        error.response?.data?.message || 
-        error.response?.data?.detail || 
-        "Failed to send message. Please try again."
+        error.response?.data?.message ||
+          error.response?.data?.detail ||
+          "Failed to send message. Please try again."
       );
     } finally {
       setIsSending(false);
@@ -691,7 +844,11 @@ const ClientChatPage = () => {
     <div className="flex flex-col h-screen bg-gray-100">
       {/* Video Call Interface */}
       {isVideoCallActive && (
-        <div className={`fixed inset-0 z-50 bg-black ${isFullScreen ? 'z-50' : ''}`}>
+        <div
+          className={`fixed inset-0 z-50 bg-black ${
+            isFullScreen ? "z-50" : ""
+          }`}
+        >
           <div className="relative w-full h-full">
             {/* Remote participant video */}
             <div className="w-full h-full">
@@ -707,15 +864,13 @@ const ClientChatPage = () => {
                   <div className="text-center">
                     <p>Waiting for participant to join...</p>
                     {callStartTime && (
-                      <div className="text-xl mt-2">
-                        {formatCallDuration()}
-                      </div>
+                      <div className="text-xl mt-2">{formatCallDuration()}</div>
                     )}
                   </div>
                 </div>
               )}
             </div>
-            
+
             {/* Local video (picture-in-picture) */}
             {localStream && (
               <div className="absolute top-4 right-4 w-48 h-36 bg-gray-800 rounded-lg overflow-hidden">
@@ -733,22 +888,38 @@ const ClientChatPage = () => {
             <div className="absolute bottom-4 left-1/2 transform -translate-x-1/2 flex items-center space-x-4 bg-black bg-opacity-50 rounded-full px-6 py-3">
               <button
                 onClick={toggleVideo}
-                className={`p-3 rounded-full ${isVideoEnabled ? 'bg-gray-600' : 'bg-red-600'} text-white hover:bg-opacity-80`}
+                className={`p-3 rounded-full ${
+                  isVideoEnabled ? "bg-gray-600" : "bg-red-600"
+                } text-white hover:bg-opacity-80`}
                 disabled={!hasVideoDevices}
-                title={hasVideoDevices ? "Toggle video" : "No video devices available"}
+                title={
+                  hasVideoDevices
+                    ? "Toggle video"
+                    : "No video devices available"
+                }
               >
-                <FontAwesomeIcon icon={isVideoEnabled ? faVideo : faVideoSlash} />
+                <FontAwesomeIcon
+                  icon={isVideoEnabled ? faVideo : faVideoSlash}
+                />
               </button>
-              
+
               <button
                 onClick={toggleAudio}
-                className={`p-3 rounded-full ${isAudioEnabled ? 'bg-gray-600' : 'bg-red-600'} text-white hover:bg-opacity-80`}
+                className={`p-3 rounded-full ${
+                  isAudioEnabled ? "bg-gray-600" : "bg-red-600"
+                } text-white hover:bg-opacity-80`}
                 disabled={!hasAudioDevices}
-                title={hasAudioDevices ? "Toggle audio" : "No audio devices available"}
+                title={
+                  hasAudioDevices
+                    ? "Toggle audio"
+                    : "No audio devices available"
+                }
               >
-                <FontAwesomeIcon icon={isAudioEnabled ? faMicrophone : faMicrophoneSlash} />
+                <FontAwesomeIcon
+                  icon={isAudioEnabled ? faMicrophone : faMicrophoneSlash}
+                />
               </button>
-              
+
               <button
                 onClick={toggleFullScreen}
                 className="p-3 rounded-full bg-gray-600 text-white hover:bg-opacity-80"
@@ -756,7 +927,7 @@ const ClientChatPage = () => {
               >
                 <FontAwesomeIcon icon={isFullScreen ? faCompress : faExpand} />
               </button>
-              
+
               <button
                 onClick={endVideoCall}
                 className="p-3 rounded-full bg-red-600 text-white hover:bg-red-700"
@@ -772,28 +943,30 @@ const ClientChatPage = () => {
                 {otherUser?.first_name} {otherUser?.last_name}
               </div>
               {callStartTime && (
-                <div className="text-xs opacity-75">
-                  {formatCallDuration()}
-                </div>
+                <div className="text-xs opacity-75">{formatCallDuration()}</div>
               )}
               {!isVideoEnabled && hasVideoDevices && (
                 <div className="text-xs text-yellow-300 mt-1">
-                  <FontAwesomeIcon icon={faExclamationTriangle} /> Video is disabled
+                  <FontAwesomeIcon icon={faExclamationTriangle} /> Video is
+                  disabled
                 </div>
               )}
               {!isAudioEnabled && hasAudioDevices && (
                 <div className="text-xs text-yellow-300 mt-1">
-                  <FontAwesomeIcon icon={faExclamationTriangle} /> Audio is disabled
+                  <FontAwesomeIcon icon={faExclamationTriangle} /> Audio is
+                  disabled
                 </div>
               )}
               {!hasVideoDevices && (
                 <div className="text-xs text-yellow-300 mt-1">
-                  <FontAwesomeIcon icon={faExclamationTriangle} /> No video devices found
+                  <FontAwesomeIcon icon={faExclamationTriangle} /> No video
+                  devices found
                 </div>
               )}
               {!hasAudioDevices && (
                 <div className="text-xs text-yellow-300 mt-1">
-                  <FontAwesomeIcon icon={faExclamationTriangle} /> No audio devices found
+                  <FontAwesomeIcon icon={faExclamationTriangle} /> No audio
+                  devices found
                 </div>
               )}
             </div>
@@ -807,13 +980,18 @@ const ClientChatPage = () => {
           <div className="bg-white rounded-lg p-6 max-w-sm w-full mx-4">
             <div className="text-center">
               <div className="mb-4">
-                <FontAwesomeIcon icon={faVideo} className="text-4xl text-green-600 mb-2" />
+                <FontAwesomeIcon
+                  icon={faVideo}
+                  className="text-4xl text-green-600 mb-2"
+                />
                 <h3 className="text-lg font-semibold">Incoming Video Call</h3>
                 <p className="text-gray-600">
-                  {incomingCallData?.caller_name || `${otherUser?.first_name} ${otherUser?.last_name}`} is calling...
+                  {incomingCallData?.caller_name ||
+                    `${otherUser?.first_name} ${otherUser?.last_name}`}{" "}
+                  is calling...
                 </p>
               </div>
-              
+
               <div className="flex justify-center space-x-4">
                 <button
                   onClick={answerVideoCall}
@@ -822,7 +1000,7 @@ const ClientChatPage = () => {
                   <FontAwesomeIcon icon={faVideo} className="mr-2" />
                   Answer
                 </button>
-                
+
                 <button
                   onClick={declineCall}
                   className="bg-red-600 hover:bg-red-700 text-white px-6 py-2 rounded-full"
@@ -841,8 +1019,8 @@ const ClientChatPage = () => {
         <div className="fixed bottom-20 left-1/2 transform -translate-x-1/2 bg-red-100 text-red-700 p-3 rounded-lg shadow-lg z-50 flex items-center max-w-md">
           <FontAwesomeIcon icon={faExclamationTriangle} className="mr-2" />
           <span>{error}</span>
-          <button 
-            onClick={() => setError(null)} 
+          <button
+            onClick={() => setError(null)}
             className="ml-4 text-red-700 hover:text-red-900"
           >
             ×
@@ -1005,8 +1183,8 @@ const ClientChatPage = () => {
         {error && (
           <div className="mb-2 p-2 bg-red-100 text-red-700 rounded text-sm">
             {error}
-            <button 
-              onClick={() => setError(null)} 
+            <button
+              onClick={() => setError(null)}
               className="float-right font-bold"
             >
               ×
@@ -1081,7 +1259,7 @@ const ClientChatPage = () => {
           width: 8px;
           height: 8px;
           border-radius: 50%;
-          background-color: #9CA3AF;
+          background-color: #9ca3af;
           margin: 0 1px;
           animation: typing 1.4s infinite ease-in-out;
         }
@@ -1095,7 +1273,9 @@ const ClientChatPage = () => {
         }
 
         @keyframes typing {
-          0%, 80%, 100% {
+          0%,
+          80%,
+          100% {
             transform: scale(0.8);
             opacity: 0.5;
           }
@@ -1109,6 +1289,4 @@ const ClientChatPage = () => {
   );
 };
 
-
 export default ClientChatPage;
-

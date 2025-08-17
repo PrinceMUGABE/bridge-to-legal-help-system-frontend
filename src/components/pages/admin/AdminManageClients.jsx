@@ -16,6 +16,7 @@ import {
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, PieChart, Pie, Cell } from 'recharts';
 import { useTranslation } from "react-i18next";
 import mapData from "../../mapData/rwandaStructure.json";
+import Logo from "../../../assets/pictures/logo1.jpeg";
 
 // Error Boundary Component
 class ErrorBoundary extends React.Component {
@@ -1156,78 +1157,308 @@ function Admin_Manage_clients() {
     }));
   };
 
-  const handleExportPDF = () => {
-    const doc = new jsPDF();
-    
-    // Add title
-    doc.setFontSize(18);
-    doc.setTextColor(33, 33, 33);
-    doc.text(t("clientsList"), 15, 15);
-    
-    // Add export date
-    doc.setFontSize(10);
+const handleExportPDF = () => {
+  const doc = new jsPDF();
+  
+  // Add logo (convert to base64 if needed)
+  try {
+    doc.addImage(Logo, 'JPEG', 15, 10, 30, 30);
+  } catch (error) {
+    console.warn('Could not add logo to PDF:', error);
+  }
+  
+  // Header
+  doc.setFontSize(18);
+  doc.setTextColor(255, 107, 107); // Orange color
+  doc.text('CLIENT MANAGEMENT REPORT', 50, 25);
+  
+  // Report metadata
+  doc.setFontSize(10);
+  doc.setTextColor(100, 100, 100);
+  doc.text(`Generated on: ${new Date().toLocaleDateString()}`, 50, 35);
+  doc.text(`Total Records: ${filteredClients.length}`, 50, 40);
+  
+  // Executive Summary
+  doc.setFontSize(12);
+  doc.setTextColor(0, 0, 0);
+  doc.text('Executive Summary', 15, 55);
+  
+  doc.setFontSize(9);
+  doc.text(`Total Clients: ${summaryData.totalClients}`, 15, 65);
+  doc.text(`Active Clients: ${summaryData.activeClients}`, 15, 70);
+  doc.text(`Inactive Clients: ${summaryData.inactiveClients}`, 15, 75);
+  doc.text(`Male Clients: ${summaryData.maleFemaleRatio.male}`, 15, 80);
+  doc.text(`Female Clients: ${summaryData.maleFemaleRatio.female}`, 15, 85);
+  
+  // Client Status Breakdown
+  doc.text('Client Status Breakdown:', 15, 95);
+  doc.text(`Active: ${summaryData.activeClients}`, 15, 100);
+  doc.text(`Inactive: ${summaryData.inactiveClients}`, 15, 105);
+  
+  // Applied Filters (if any)
+  let yPosition = 115;
+  if (searchQuery || filters.status || filters.province || filters.district) {
+    doc.text('Applied Filters:', 15, yPosition);
+    yPosition += 5;
+    if (searchQuery) {
+      doc.text(`Search: ${searchQuery}`, 15, yPosition);
+      yPosition += 5;
+    }
+    if (filters.status) {
+      doc.text(`Status: ${filters.status}`, 15, yPosition);
+      yPosition += 5;
+    }
+    if (filters.province) {
+      doc.text(`Province: ${filters.province}`, 15, yPosition);
+      yPosition += 5;
+    }
+    if (filters.district) {
+      doc.text(`District: ${filters.district}`, 15, yPosition);
+      yPosition += 5;
+    }
+  }
+  
+  // Client Details Table
+  yPosition += 10;
+  doc.setFontSize(12);
+  doc.setTextColor(0, 0, 0);
+  doc.text('Client Details', 15, yPosition);
+  
+  // Prepare table data
+  const tableData = filteredClients.map((client, index) => [
+    index + 1,
+    `${client.first_name} ${client.middle_name ? client.middle_name + ' ' : ''}${client.last_name}`,
+    client.national_id || 'N/A',
+    t(client.gender),
+    client.province || 'N/A',
+    client.district || 'N/A',
+    t(client.status),
+    new Date(client.created_at).toLocaleDateString()
+  ]);
+  
+  // Add table
+  doc.autoTable({
+    startY: yPosition + 10,
+    head: [['#', 'Full Name', 'National ID', 'Gender', 'Province', 'District', 'Status', 'Created Date']],
+    body: tableData,
+    theme: 'grid',
+    styles: {
+      fontSize: 7,
+      cellPadding: 2
+    },
+    headStyles: {
+      fillColor: [255, 107, 107], // Orange header
+      textColor: [255, 255, 255],
+      fontStyle: 'bold'
+    },
+    alternateRowStyles: {
+      fillColor: [248, 248, 248]
+    },
+    margin: { left: 15, right: 15 }
+  });
+  
+  // Footer
+  const pageCount = doc.internal.getNumberOfPages();
+  for (let i = 1; i <= pageCount; i++) {
+    doc.setPage(i);
+    doc.setFontSize(8);
     doc.setTextColor(100, 100, 100);
-    doc.text(`${t("exportedOn")}: ${new Date().toLocaleString()}`, 15, 22);
-    
-    // Define table columns
-    const tableColumn = [t("fullName"), t("gender"), t("nationalId"), t("province"), t("district"), t("status")];
-    
-    // Define table rows
-    const tableRows = filteredClients.map((client) => [
-      `${client.first_name} ${client.middle_name ? client.middle_name + ' ' : ''}${client.last_name}`,
-      t(client.gender),
-      client.national_id,
-      client.province,
-      client.district,
-      t(client.status)
-    ]);
-    
-    // Generate table
-    doc.autoTable({
-      head: [tableColumn],
-      body: tableRows,
-      startY: 30,
-      headStyles: { fillColor: [243, 156, 18], textColor: [255, 255, 255] },
-      alternateRowStyles: { fillColor: [245, 245, 245] },
-      theme: "grid"
-    });
-    
-    // Save PDF
-    doc.save(`clients_list_${new Date().toISOString().slice(0, 10)}.pdf`);
-    setDownloadMenuVisible(false);
-  };
+    doc.text(`Client Management Report - Page ${i} of ${pageCount}`, 15, doc.internal.pageSize.height - 10);
+    doc.text(`Generated: ${new Date().toLocaleString()}`, doc.internal.pageSize.width - 80, doc.internal.pageSize.height - 10);
+  }
+  
+  doc.save(`clients_report_${new Date().toISOString().split('T')[0]}.pdf`);
+  setDownloadMenuVisible(false);
+};
 
-  const handleExportExcel = () => {
-    // Prepare data
-    const excelData = filteredClients.map((client) => ({
-      [t("firstName")]: client.first_name,
-      [t("middleName")]: client.middle_name || "",
-      [t("lastName")]: client.last_name,
-      [t("gender")]: t(client.gender),
-      [t("dateOfBirth")]: client.date_of_birth,
-      [t("nationalId")]: client.national_id,
-      [t("maritalStatus")]: t(client.marital_status),
-      [t("educationLevel")]: t(client.education_level),
-      [t("province")]: client.province,
-      [t("district")]: client.district,
-      [t("sector")]: client.sector,
-      [t("cell")]: client.cell,
-      [t("village")]: client.village || "",
-      [t("status")]: t(client.status),
-      [t("createdAt")]: new Date(client.created_at).toLocaleString()
-    }));
-    
-    // Create workbook
-    const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.json_to_sheet(excelData);
-    
-    // Add worksheet to workbook
-    XLSX.utils.book_append_sheet(wb, ws, "Clients");
-    
-    // Generate Excel file
-    XLSX.writeFile(wb, `clients_list_${new Date().toISOString().slice(0, 10)}.xlsx`);
-    setDownloadMenuVisible(false);
+const handleExportExcel = () => {
+  // Create workbook
+  const workbook = XLSX.utils.book_new();
+  
+  // Summary Sheet
+  const summaryData = [
+    ['CLIENT MANAGEMENT REPORT'],
+    [`Generated on: ${new Date().toLocaleDateString()}`],
+    [`Total Records: ${filteredClients.length}`],
+    [],
+    ['EXECUTIVE SUMMARY'],
+    ['Total Clients:', summaryData.totalClients],
+    ['Active Clients:', summaryData.activeClients],
+    ['Inactive Clients:', summaryData.inactiveClients],
+    ['Male Clients:', summaryData.maleFemaleRatio.male],
+    ['Female Clients:', summaryData.maleFemaleRatio.female],
+    ['Other Gender:', summaryData.maleFemaleRatio.other],
+    [],
+    ['CLIENT STATUS BREAKDOWN'],
+    ['Status', 'Count'],
+    ['Active', summaryData.activeClients],
+    ['Inactive', summaryData.inactiveClients]
+  ];
+  
+  // Add applied filters if any
+  if (searchQuery || filters.status || filters.province || filters.district) {
+    summaryData.push([]);
+    summaryData.push(['APPLIED FILTERS']);
+    if (searchQuery) summaryData.push(['Search Query:', searchQuery]);
+    if (filters.status) summaryData.push(['Status Filter:', filters.status]);
+    if (filters.province) summaryData.push(['Province Filter:', filters.province]);
+    if (filters.district) summaryData.push(['District Filter:', filters.district]);
+  }
+  
+  const summarySheet = XLSX.utils.aoa_to_sheet(summaryData);
+  XLSX.utils.book_append_sheet(workbook, summarySheet, 'Summary');
+  
+  // Detailed Data Sheet
+  const detailedData = [
+    ['#', 'First Name', 'Middle Name', 'Last Name', 'National ID', 'Gender', 'Date of Birth', 'Marital Status', 
+     'Education Level', 'Province', 'District', 'Sector', 'Cell', 'Village', 'Phone Number', 'Email', 'Status', 'Created At'],
+    ...filteredClients.map((client, index) => [
+      index + 1,
+      client.first_name || 'N/A',
+      client.middle_name || '',
+      client.last_name || 'N/A',
+      client.national_id || 'N/A',
+      t(client.gender),
+      client.date_of_birth || 'N/A',
+      t(client.marital_status),
+      t(client.education_level),
+      client.province || 'N/A',
+      client.district || 'N/A',
+      client.sector || 'N/A',
+      client.cell || 'N/A',
+      client.village || 'N/A',
+      client.user?.phone_number || 'N/A',
+      client.user?.email || 'N/A',
+      t(client.status),
+      new Date(client.created_at).toLocaleDateString()
+    ])
+  ];
+  
+  const detailedSheet = XLSX.utils.aoa_to_sheet(detailedData);
+  
+  // Style the header row
+  const headerStyle = {
+    fill: { fgColor: { rgb: "FF6B6B" } },
+    font: { bold: true, color: { rgb: "FFFFFF" } }
   };
+  
+  // Apply header styling
+  const range = XLSX.utils.decode_range(detailedSheet['!ref']);
+  for (let col = range.s.c; col <= range.e.c; col++) {
+    const cellAddress = XLSX.utils.encode_cell({ r: 0, c: col });
+    if (!detailedSheet[cellAddress]) continue;
+    detailedSheet[cellAddress].s = headerStyle;
+  }
+  
+  XLSX.utils.book_append_sheet(workbook, detailedSheet, 'Detailed Data');
+  
+  // Gender Distribution Sheet
+  const genderData = [
+    ['GENDER DISTRIBUTION'],
+    ['Gender', 'Count', 'Percentage'],
+    ['Male', summaryData.maleFemaleRatio.male, `${((summaryData.maleFemaleRatio.male / summaryData.totalClients) * 100).toFixed(1)}%`],
+    ['Female', summaryData.maleFemaleRatio.female, `${((summaryData.maleFemaleRatio.female / summaryData.totalClients) * 100).toFixed(1)}%`],
+    ['Other', summaryData.maleFemaleRatio.other, `${((summaryData.maleFemaleRatio.other / summaryData.totalClients) * 100).toFixed(1)}%`]
+  ];
+  
+  const genderSheet = XLSX.utils.aoa_to_sheet(genderData);
+  XLSX.utils.book_append_sheet(workbook, genderSheet, 'Gender Distribution');
+  
+  // Province Distribution Sheet
+  const provinceStats = {};
+  filteredClients.forEach(client => {
+    const province = client.province;
+    provinceStats[province] = (provinceStats[province] || 0) + 1;
+  });
+  
+  const provinceData = [
+    ['PROVINCE DISTRIBUTION'],
+    ['Province', 'Count', 'Percentage'],
+    ...Object.entries(provinceStats).map(([province, count]) => [
+      province,
+      count,
+      `${((count / filteredClients.length) * 100).toFixed(1)}%`
+    ])
+  ];
+  
+  const provinceSheet = XLSX.utils.aoa_to_sheet(provinceData);
+  XLSX.utils.book_append_sheet(workbook, provinceSheet, 'Province Distribution');
+  
+  XLSX.writeFile(workbook, `clients_report_${new Date().toISOString().split('T')[0]}.xlsx`);
+  setDownloadMenuVisible(false);
+};
+
+// Add a new CSV export function
+const handleExportCSV = () => {
+  // Prepare report data
+  const reportData = [
+    'CLIENT MANAGEMENT REPORT',
+    `Generated on: ${new Date().toLocaleDateString()}`,
+    `Total Records: ${filteredClients.length}`,
+    '',
+    'EXECUTIVE SUMMARY',
+    `Total Clients: ${summaryData.totalClients}`,
+    `Active Clients: ${summaryData.activeClients}`,
+    `Inactive Clients: ${summaryData.inactiveClients}`,
+    `Male Clients: ${summaryData.maleFemaleRatio.male}`,
+    `Female Clients: ${summaryData.maleFemaleRatio.female}`,
+    `Other Gender: ${summaryData.maleFemaleRatio.other}`,
+    '',
+    'CLIENT STATUS BREAKDOWN',
+    'Status,Count',
+    `Active,${summaryData.activeClients}`,
+    `Inactive,${summaryData.inactiveClients}`,
+    ''
+  ];
+  
+  // Add applied filters if any
+  if (searchQuery || filters.status || filters.province || filters.district) {
+    reportData.push('APPLIED FILTERS');
+    if (searchQuery) reportData.push(`Search Query: ${searchQuery}`);
+    if (filters.status) reportData.push(`Status Filter: ${filters.status}`);
+    if (filters.province) reportData.push(`Province Filter: ${filters.province}`);
+    if (filters.district) reportData.push(`District Filter: ${filters.district}`);
+    reportData.push('');
+  }
+  
+  // Add detailed data
+  reportData.push('CLIENT DETAILS');
+  reportData.push('#,First Name,Middle Name,Last Name,National ID,Gender,Date of Birth,Marital Status,Education Level,Province,District,Sector,Cell,Village,Phone Number,Email,Status,Created At');
+  
+  filteredClients.forEach((client, index) => {
+    const row = [
+      index + 1,
+      `"${(client.first_name || 'N/A').replace(/"/g, '""')}"`,
+      `"${(client.middle_name || '').replace(/"/g, '""')}"`,
+      `"${(client.last_name || 'N/A').replace(/"/g, '""')}"`,
+      `"${(client.national_id || 'N/A').replace(/"/g, '""')}"`,
+      t(client.gender),
+      client.date_of_birth || 'N/A',
+      t(client.marital_status),
+      t(client.education_level),
+      `"${(client.province || 'N/A').replace(/"/g, '""')}"`,
+      `"${(client.district || 'N/A').replace(/"/g, '""')}"`,
+      `"${(client.sector || 'N/A').replace(/"/g, '""')}"`,
+      `"${(client.cell || 'N/A').replace(/"/g, '""')}"`,
+      `"${(client.village || 'N/A').replace(/"/g, '""')}"`,
+      client.user?.phone_number || 'N/A',
+      `"${(client.user?.email || 'N/A').replace(/"/g, '""')}"`,
+      t(client.status),
+      new Date(client.created_at).toLocaleDateString()
+    ].join(',');
+    reportData.push(row);
+  });
+  
+  const csvContent = "data:text/csv;charset=utf-8," + reportData.join("\n");
+  const link = document.createElement("a");
+  link.setAttribute("href", encodeURI(csvContent));
+  link.setAttribute("download", `clients_report_${new Date().toISOString().split('T')[0]}.csv`);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setDownloadMenuVisible(false);
+};
+
 
   // Prepare data for the summary cards
   const summaryData = useMemo(() => {
@@ -1537,21 +1768,27 @@ function Admin_Manage_clients() {
               </button>
               
               {downloadMenuVisible && (
-                <div className="absolute right-0 mt-2 w-48 bg-gray-800 rounded-md shadow-lg z-10 border border-gray-700">
-                  <button
-                    onClick={handleExportPDF}
-                    className="block w-full text-left px-4 py-2 text-white hover:bg-gray-700 transition duration-150"
-                  >
-                    {t("exportAsPDF")}
-                  </button>
-                  <button
-                    onClick={handleExportExcel}
-                    className="block w-full text-left px-4 py-2 text-white hover:bg-gray-700 transition duration-150"
-                  >
-                    {t("exportAsExcel")}
-                  </button>
-                </div>
-              )}
+  <div className="absolute right-0 mt-2 w-48 bg-gray-800 rounded-md shadow-lg z-10 border border-gray-700">
+    <button
+      onClick={handleExportPDF}
+      className="block w-full text-left px-4 py-2 text-white hover:bg-gray-700 transition duration-150"
+    >
+      {t("exportAsPDF")}
+    </button>
+    <button
+      onClick={handleExportExcel}
+      className="block w-full text-left px-4 py-2 text-white hover:bg-gray-700 transition duration-150"
+    >
+      {t("exportAsExcel")}
+    </button>
+    <button
+      onClick={handleExportCSV}
+      className="block w-full text-left px-4 py-2 text-white hover:bg-gray-700 transition duration-150"
+    >
+      Export as CSV
+    </button>
+  </div>
+)}
             </div>
           </div>
 

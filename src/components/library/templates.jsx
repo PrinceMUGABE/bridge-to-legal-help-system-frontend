@@ -1,193 +1,155 @@
-/* eslint-disable no-unused-vars */
-import React, { useState, useEffect } from 'react';
-import { FaBalanceScale, FaDownload, FaEye, FaFileAlt, FaSearch, FaStar, FaUser, FaSpinner } from 'react-icons/fa';
+// Templates.jsx
+import React, { useState } from 'react';
+import { FaBalanceScale, FaDownload, FaEye, FaFileAlt, FaSearch, FaStar, FaUser } from 'react-icons/fa';
 
 const Templates_Page = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedFormat, setSelectedFormat] = useState('all');
-  const [templates, setTemplates] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [downloading, setDownloading] = useState({});
 
-  // Base URL for your Django backend
-  const BASE_URL = 'http://127.0.0.1:8000/templates';
-
-  // Category mapping to match your Django model choices
-  const categoryMapping = {
-    'employment-law': 'Employment Law',
-    'property-law': 'Property Law',
-    'business-law': 'Business Law',
-    'family-law': 'Family Law',
-    'estate-law': 'Estate Law',
-    'general': 'General',
-    'consumer-law': 'Consumer Law'
-  };
+  const templates = [
+    {
+      id: 1,
+      title: "Employment Contract Template",
+      category: "Employment Law",
+      format: "PDF",
+      description: "Comprehensive employment contract template covering terms of employment, responsibilities, compensation, and termination clauses.",
+      downloads: 1540,
+      rating: 4.8,
+      lastUpdated: "2024-07-12",
+      author: "Legal Team",
+      preview: true,
+      price: "Free"
+    },
+    {
+      id: 2,
+      title: "Rental Agreement Form",
+      category: "Property Law",
+      format: "DOCX",
+      description: "Standard rental agreement template for residential properties including rent terms, security deposits, and tenant obligations.",
+      downloads: 2100,
+      rating: 4.9,
+      lastUpdated: "2024-07-10",
+      author: "Property Law Specialists",
+      preview: true,
+      price: "Free"
+    },
+    {
+      id: 3,
+      title: "Business Partnership Agreement",
+      category: "Business Law",
+      format: "PDF",
+      description: "Professional partnership agreement template covering profit sharing, decision making, and dissolution procedures.",
+      downloads: 890,
+      rating: 4.7,
+      lastUpdated: "2024-07-08",
+      author: "Business Law Experts",
+      preview: true,
+      price: "Premium"
+    },
+    {
+      id: 4,
+      title: "Divorce Petition Form",
+      category: "Family Law",
+      format: "DOCX",
+      description: "Official divorce petition form with instructions for filing in Rwanda courts, including custody and property division sections.",
+      downloads: 1200,
+      rating: 4.6,
+      lastUpdated: "2024-07-05",
+      author: "Family Law Team",
+      preview: true,
+      price: "Free"
+    },
+    {
+      id: 5,
+      title: "Will and Testament Template",
+      category: "Estate Law",
+      format: "PDF",
+      description: "Comprehensive will template including asset distribution, executor appointment, and guardianship provisions.",
+      downloads: 1800,
+      rating: 4.9,
+      lastUpdated: "2024-07-03",
+      author: "Estate Planning Lawyers",
+      preview: true,
+      price: "Premium"
+    },
+    {
+      id: 6,
+      title: "Non-Disclosure Agreement (NDA)",
+      category: "Business Law",
+      format: "DOCX",
+      description: "Professional NDA template for protecting confidential information in business relationships and employment.",
+      downloads: 1650,
+      rating: 4.8,
+      lastUpdated: "2024-07-01",
+      author: "Corporate Law Team",
+      preview: true,
+      price: "Free"
+    },
+    {
+      id: 7,
+      title: "Power of Attorney Form",
+      category: "General",
+      format: "PDF",
+      description: "Legal power of attorney template for appointing representatives for financial, legal, or healthcare decisions.",
+      downloads: 980,
+      rating: 4.7,
+      lastUpdated: "2024-06-28",
+      author: "Legal Documentation Team",
+      preview: true,
+      price: "Free"
+    },
+    {
+      id: 8,
+      title: "Complaint Letter Template",
+      category: "Consumer Law",
+      format: "DOCX",
+      description: "Formal complaint letter template for consumer disputes, warranty claims, and service complaints.",
+      downloads: 750,
+      rating: 4.5,
+      lastUpdated: "2024-06-25",
+      author: "Consumer Protection Team",
+      preview: true,
+      price: "Free"
+    },
+    {
+      id: 9,
+      title: "Land Sale Agreement",
+      category: "Property Law",
+      format: "PDF",
+      description: "Complete land sale agreement template with all necessary clauses for property transactions in Rwanda.",
+      downloads: 1350,
+      rating: 4.8,
+      lastUpdated: "2024-06-22",
+      author: "Real Estate Law Team",
+      preview: true,
+      price: "Premium"
+    }
+  ];
 
   const categories = ['all', 'Employment Law', 'Property Law', 'Business Law', 'Family Law', 'Estate Law', 'General', 'Consumer Law'];
   const formats = ['all', 'PDF', 'DOCX'];
 
-  // Fetch templates from backend
-  useEffect(() => {
-    const fetchTemplates = async () => {
-      try {
-        setLoading(true);
-        const response = await fetch(`${BASE_URL}/`);
-        
-        if (!response.ok) {
-          throw new Error(`HTTP error! status: ${response.status}`);
-        }
-        
-        const result = await response.json();
-        
-        if (result.success) {
-          setTemplates(result.data);
-          setError(null);
-        } else {
-          setError(result.message || 'Failed to fetch templates');
-        }
-      } catch (err) {
-        console.error('Error fetching templates:', err);
-        setError('Failed to connect to server. Please check if the backend is running.');
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchTemplates();
-  }, []);
-
-  // Filter templates based on search term, category, and format
   const filteredTemplates = templates.filter(template => {
     const matchesSearch = template.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
                          template.description.toLowerCase().includes(searchTerm.toLowerCase());
-    
-    const templateCategory = template.category_display || categoryMapping[template.category] || template.category;
-    const matchesCategory = selectedCategory === 'all' || templateCategory === selectedCategory;
+    const matchesCategory = selectedCategory === 'all' || template.category === selectedCategory;
     const matchesFormat = selectedFormat === 'all' || template.format === selectedFormat;
-    
     return matchesSearch && matchesCategory && matchesFormat;
   });
 
-  // Handle template download
-  const handleDownload = async (templateId) => {
-    try {
-      setDownloading(prev => ({ ...prev, [templateId]: true }));
-      
-      const response = await fetch(`${BASE_URL}/${templateId}/download/`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-      });
-
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-
-      const result = await response.json();
-      
-      if (result.success) {
-        // Update the download count locally
-        setTemplates(prev => 
-          prev.map(template => 
-            template.id === templateId 
-              ? { ...template, downloads: template.downloads + 1 }
-              : template
-          )
-        );
-
-        // If there's a file URL, trigger download
-        if (result.data.template_file_url) {
-          const link = document.createElement('a');
-          link.href = result.data.template_file_url;
-          link.download = result.data.title;
-          document.body.appendChild(link);
-          link.click();
-          document.body.removeChild(link);
-        } else {
-          alert('Template file not available for download');
-        }
-      } else {
-        alert(result.message || 'Download failed');
-      }
-    } catch (err) {
-      console.error('Error downloading template:', err);
-      alert('Failed to download template. Please try again.');
-    } finally {
-      setDownloading(prev => ({ ...prev, [templateId]: false }));
-    }
-  };
-
-  // Render star rating
   const renderStars = (rating) => {
     const stars = [];
-    const numericRating = parseFloat(rating) || 0;
-    
     for (let i = 1; i <= 5; i++) {
       stars.push(
         <FaStar
           key={i}
-          className={i <= numericRating ? "text-yellow-400" : "text-gray-300"}
+          className={i <= rating ? "text-yellow-400" : "text-gray-300"}
         />
       );
     }
     return stars;
   };
-
-  // Calculate statistics from real data
-  const getStatistics = () => {
-    const totalDownloads = templates.reduce((sum, template) => sum + (template.downloads || 0), 0);
-    const averageRating = templates.length > 0 
-      ? (templates.reduce((sum, template) => sum + parseFloat(template.rating || 0), 0) / templates.length).toFixed(1)
-      : '0.0';
-    
-    const categoryCounts = {};
-    templates.forEach(template => {
-      const category = template.category_display || categoryMapping[template.category] || template.category;
-      categoryCounts[category] = (categoryCounts[category] || 0) + 1;
-    });
-
-    return {
-      totalTemplates: templates.length,
-      totalDownloads,
-      totalCategories: Object.keys(categoryCounts).length,
-      averageRating,
-      categoryCounts
-    };
-  };
-
-  const stats = getStatistics();
-
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-gray-50 pt-32 flex items-center justify-center">
-        <div className="text-center">
-          <FaSpinner className="text-4xl text-orange-600 animate-spin mx-auto mb-4" />
-          <p className="text-lg text-gray-600">Loading templates...</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="min-h-screen bg-gray-50 pt-32 flex items-center justify-center">
-        <div className="text-center max-w-md mx-auto">
-          <FaFileAlt className="text-6xl text-red-300 mx-auto mb-4" />
-          <h3 className="text-2xl font-bold text-gray-700 mb-2">Error Loading Templates</h3>
-          <p className="text-gray-500 mb-4">{error}</p>
-          <button 
-            onClick={() => window.location.reload()} 
-            className="bg-orange-600 text-white px-6 py-2 rounded-lg hover:bg-orange-700 transition-colors"
-          >
-            Retry
-          </button>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="min-h-screen bg-gray-50 pt-32">
@@ -248,9 +210,7 @@ const Templates_Page = () => {
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-2">
                     <FaBalanceScale className="text-orange-600" />
-                    <span className="text-sm font-medium text-orange-600">
-                      {template.category_display || categoryMapping[template.category] || template.category}
-                    </span>
+                    <span className="text-sm font-medium text-orange-600">{template.category}</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="text-xs bg-orange-100 text-orange-600 px-2 py-1 rounded">
@@ -278,7 +238,7 @@ const Templates_Page = () => {
                   <div className="flex items-center gap-1">
                     {renderStars(template.rating)}
                   </div>
-                  <span className="text-sm text-gray-500">({parseFloat(template.rating || 0).toFixed(1)})</span>
+                  <span className="text-sm text-gray-500">({template.rating})</span>
                 </div>
                 
                 <div className="flex items-center justify-between text-sm text-gray-500 mb-4">
@@ -288,31 +248,18 @@ const Templates_Page = () => {
                   </div>
                   <div className="flex items-center gap-1">
                     <FaDownload />
-                    <span>{template.downloads || 0}</span>
+                    <span>{template.downloads}</span>
                   </div>
                 </div>
                 
                 <div className="text-xs text-gray-500 mb-4">
-                  Last updated: {template.last_updated}
+                  Last updated: {template.lastUpdated}
                 </div>
                 
                 <div className="flex gap-2">
-                  <button 
-                    onClick={() => handleDownload(template.id)}
-                    disabled={downloading[template.id]}
-                    className="flex-1 bg-orange-600 text-white py-2 px-4 rounded-lg hover:bg-orange-700 transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {downloading[template.id] ? (
-                      <>
-                        <FaSpinner className="animate-spin" />
-                        Downloading...
-                      </>
-                    ) : (
-                      <>
-                        <FaDownload />
-                        Download
-                      </>
-                    )}
+                  <button className="flex-1 bg-orange-600 text-white py-2 px-4 rounded-lg hover:bg-orange-700 transition-colors flex items-center justify-center gap-2">
+                    <FaDownload />
+                    Download
                   </button>
                   <button className="bg-gray-100 text-gray-700 py-2 px-4 rounded-lg hover:bg-gray-200 transition-colors flex items-center justify-center gap-2">
                     <FaEye />
@@ -325,7 +272,7 @@ const Templates_Page = () => {
         </div>
 
         {/* No Results */}
-        {filteredTemplates.length === 0 && !loading && (
+        {filteredTemplates.length === 0 && (
           <div className="text-center py-12">
             <FaFileAlt className="text-6xl text-gray-300 mx-auto mb-4" />
             <h3 className="text-2xl font-bold text-gray-700 mb-2">No Templates Found</h3>
@@ -338,15 +285,11 @@ const Templates_Page = () => {
           <h3 className="text-2xl font-bold text-gray-900 mb-6">Popular Template Categories</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             {categories.slice(1).map(category => (
-              <div 
-                key={category} 
-                onClick={() => setSelectedCategory(category)}
-                className="text-center p-4 bg-gray-50 rounded-lg hover:bg-orange-50 cursor-pointer transition-colors"
-              >
+              <div key={category} className="text-center p-4 bg-gray-50 rounded-lg hover:bg-orange-50 cursor-pointer transition-colors">
                 <FaBalanceScale className="text-2xl text-orange-600 mx-auto mb-2" />
                 <h4 className="font-semibold text-gray-900">{category}</h4>
                 <p className="text-sm text-gray-600 mt-1">
-                  {stats.categoryCounts[category] || 0} templates
+                  {templates.filter(t => t.category === category).length} templates
                 </p>
               </div>
             ))}
@@ -358,19 +301,19 @@ const Templates_Page = () => {
           <h3 className="text-2xl font-bold text-gray-900 mb-4">Template Library Statistics</h3>
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <div className="text-center">
-              <div className="text-3xl font-bold text-orange-600">{stats.totalTemplates}</div>
+              <div className="text-3xl font-bold text-orange-600">350+</div>
               <div className="text-gray-600">Total Templates</div>
             </div>
             <div className="text-center">
-              <div className="text-3xl font-bold text-orange-600">{stats.totalDownloads.toLocaleString()}</div>
+              <div className="text-3xl font-bold text-orange-600">25K+</div>
               <div className="text-gray-600">Downloads</div>
             </div>
             <div className="text-center">
-              <div className="text-3xl font-bold text-orange-600">{stats.totalCategories}</div>
+              <div className="text-3xl font-bold text-orange-600">15</div>
               <div className="text-gray-600">Legal Categories</div>
             </div>
             <div className="text-center">
-              <div className="text-3xl font-bold text-orange-600">{stats.averageRating}</div>
+              <div className="text-3xl font-bold text-orange-600">4.8</div>
               <div className="text-gray-600">Average Rating</div>
             </div>
           </div>

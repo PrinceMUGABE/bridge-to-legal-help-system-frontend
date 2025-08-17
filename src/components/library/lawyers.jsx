@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars */
 // FindLawyer.jsx
 import React, { useState } from 'react';
 import { FaSearch, FaMapMarkerAlt, FaGavel, FaStar, FaPhone, FaEnvelope, FaUser, FaFilter, FaHeart } from 'react-icons/fa';

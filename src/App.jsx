@@ -54,7 +54,7 @@ import Client_Register_Page from "./components/pages/customer/registrationPage.j
 import Customer_Manage_Cases from "./components/pages/customer/manageCases.jsx";
 import ClientChatPage from "./components/pages/customer/case_chat_page.jsx";
 import LaywerChatPage from "./components/pages/driver/case_chat_page.jsx";
-import LegalArticlesPage from "./components/library/Legal_Articles_Page.jsx";
+import LegalArticlesPage from "./components/library/legal_services.jsx";
 import FAQPage from "./components/library/Fqa_Page.jsx";
 import Templates_Page from "./components/library/templates.jsx";
 import Manage_Articles from "./components/pages/admin/manage_articles.jsx";

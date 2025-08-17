@@ -42,6 +42,7 @@ import {
   Pie,
   Cell,
 } from "recharts";
+import Logo from "../../../assets/pictures/logo1.jpeg";
 
 class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -1095,105 +1096,352 @@ const handleSpecializationChange = async (e) => {
     );
   }
 
-  const handleExportPDF = () => {
-    setDownloadMenuVisible(false);
-    const doc = new jsPDF();
-
-    // Add title
-    doc.text("Cases Report", 14, 15);
-
-    // Add table
-    doc.autoTable({
-      head: [["Case #", "Title", "Client", "Lawyer", "Status", "Created"]],
-      body: filteredData.map((caseItem) => [
-        caseItem.case_number,
-        caseItem.title,
-        caseItem.client
-          ? `${caseItem.client.first_name} ${caseItem.client.last_name}`
-          : "N/A",
-        caseItem.lawyer
-          ? `${caseItem.lawyer.first_name} ${caseItem.lawyer.last_name}`
-          : "Not assigned",
-        caseItem.status,
-        new Date(caseItem.created_at).toLocaleDateString(),
-      ]),
-      startY: 20,
-      styles: {
-        fontSize: 8,
-        cellPadding: 2,
-      },
-      headStyles: {
-        fillColor: [220, 53, 69],
-        textColor: 255,
-      },
+const handleExportPDF = async () => {
+  setDownloadMenuVisible(false);
+  const doc = new jsPDF();
+  
+  // Add logo
+  try {
+    const logoImg = new Image();
+    logoImg.src = Logo;
+    await new Promise((resolve) => {
+      logoImg.onload = resolve;
     });
-
-    doc.save("cases_report.pdf");
-  };
-
-  const handleExportExcel = () => {
-    setDownloadMenuVisible(false);
-    const ws = XLSX.utils.json_to_sheet(
-      filteredData.map((caseItem) => ({
-        "Case #": caseItem.case_number,
-        Title: caseItem.title,
-        Client: caseItem.client
-          ? `${caseItem.client.first_name} ${caseItem.client.last_name}`
-          : "N/A",
-        Lawyer: caseItem.lawyer
-          ? `${caseItem.lawyer.first_name} ${caseItem.lawyer.last_name}`
-          : "Not assigned",
-        Status: caseItem.status,
-        Created: new Date(caseItem.created_at).toLocaleDateString(),
-        Description: caseItem.description,
-        Specialization: caseItem.specialization
-          ? caseItem.specialization.name
-          : "N/A",
-      }))
+    doc.addImage(logoImg, 'JPEG', 15, 15, 30, 20);
+  } catch (error) {
+    console.log("Logo not loaded, continuing without logo");
+  }
+  
+  // Header
+  doc.setFontSize(20);
+  doc.setTextColor(220, 53, 69); // Red color matching your theme
+  doc.text('CASE MANAGEMENT REPORT', 60, 25);
+  
+  doc.setFontSize(12);
+  doc.setTextColor(0, 0, 0);
+  doc.text(`Generated on: ${new Date().toLocaleDateString()}`, 60, 32);
+  doc.text(`Total Cases: ${filteredData.length}`, 60, 38);
+  
+  // Executive Summary
+  doc.setFontSize(14);
+  doc.setTextColor(220, 53, 69);
+  doc.text('Executive Summary', 15, 55);
+  
+  doc.setFontSize(10);
+  doc.setTextColor(0, 0, 0);
+  let yPosition = 65;
+  
+  // Summary metrics
+  const summaryMetrics = summaryData.map(item => [item.title, item.value]);
+  summaryMetrics.forEach(([label, value]) => {
+    doc.text(`${label}: ${value}`, 15, yPosition);
+    yPosition += 6;
+  });
+  
+  // Case Status Breakdown
+  const statusCounts = filteredData.reduce((acc, caseItem) => {
+    acc[caseItem.status] = (acc[caseItem.status] || 0) + 1;
+    return acc;
+  }, {});
+  
+  yPosition += 5;
+  doc.text('Case Status Breakdown:', 15, yPosition);
+  yPosition += 8;
+  
+  Object.entries(statusCounts).forEach(([status, count]) => {
+    doc.text(`${status.charAt(0).toUpperCase() + status.slice(1)}: ${count}`, 20, yPosition);
+    yPosition += 6;
+  });
+  
+  // Applied Filters
+  if (filters.status || filters.client || filters.lawyer || filters.specialization || searchQuery) {
+    doc.setFontSize(14);
+    doc.setTextColor(220, 53, 69);
+    doc.text('Applied Filters', 15, yPosition + 10);
+    
+    doc.setFontSize(10);
+    doc.setTextColor(0, 0, 0);
+    yPosition += 20;
+    
+    if (searchQuery) {
+      doc.text(`Search Query: ${searchQuery}`, 15, yPosition);
+      yPosition += 6;
+    }
+    if (filters.status) {
+      doc.text(`Status Filter: ${filters.status.charAt(0).toUpperCase() + filters.status.slice(1)}`, 15, yPosition);
+      yPosition += 6;
+    }
+    if (filters.client) {
+      const clientName = clientsData.find(c => c.id.toString() === filters.client);
+      doc.text(`Client Filter: ${clientName ? `${clientName.first_name} ${clientName.last_name}` : 'Unknown'}`, 15, yPosition);
+      yPosition += 6;
+    }
+    if (filters.lawyer) {
+      const lawyerName = lawyersData.find(l => l.id.toString() === filters.lawyer);
+      doc.text(`Lawyer Filter: ${lawyerName ? `${lawyerName.first_name} ${lawyerName.last_name}` : 'Unknown'}`, 15, yPosition);
+      yPosition += 6;
+    }
+    if (filters.specialization) {
+      const specName = specializations.find(s => s.id.toString() === filters.specialization);
+      doc.text(`Specialization Filter: ${specName ? specName.name : 'Unknown'}`, 15, yPosition);
+      yPosition += 6;
+    }
+  }
+  
+  // Case Details Table
+  doc.setFontSize(14);
+  doc.setTextColor(220, 53, 69);
+  doc.text('Case Details', 15, yPosition + 15);
+  
+  const tableData = filteredData.map((caseItem, index) => [
+    index + 1,
+    caseItem.case_number || 'N/A',
+    caseItem.title.length > 30 ? caseItem.title.substring(0, 30) + '...' : caseItem.title,
+    caseItem.client ? `${caseItem.client.first_name} ${caseItem.client.last_name}` : 'N/A',
+    caseItem.lawyer ? `${caseItem.lawyer.first_name} ${caseItem.lawyer.last_name}` : 'Not assigned',
+    caseItem.status.toUpperCase(),
+    new Date(caseItem.created_at).toLocaleDateString(),
+    caseItem.specialization ? caseItem.specialization.name : 'N/A'
+  ]);
+  
+  doc.autoTable({
+    startY: yPosition + 25,
+    head: [['#', 'Case #', 'Title', 'Client', 'Lawyer', 'Status', 'Created', 'Specialization']],
+    body: tableData,
+    theme: 'grid',
+    headStyles: {
+      fillColor: [220, 53, 69], // Red header matching your theme
+      textColor: [255, 255, 255],
+      fontSize: 9,
+      fontStyle: 'bold'
+    },
+    bodyStyles: {
+      fontSize: 8,
+      textColor: [0, 0, 0]
+    },
+    alternateRowStyles: {
+      fillColor: [249, 249, 249]
+    },
+    styles: {
+      lineColor: [200, 200, 200],
+      lineWidth: 0.1,
+      cellPadding: 1
+    },
+    columnStyles: {
+      0: { halign: 'center', cellWidth: 10 },
+      1: { cellWidth: 20 },
+      2: { cellWidth: 35 },
+      3: { cellWidth: 25 },
+      4: { cellWidth: 25 },
+      5: { halign: 'center', cellWidth: 20 },
+      6: { halign: 'center', cellWidth: 20 },
+      7: { cellWidth: 25 }
+    }
+  });
+  
+  // Footer
+  const pageCount = doc.internal.getNumberOfPages();
+  for (let i = 1; i <= pageCount; i++) {
+    doc.setPage(i);
+    doc.setFontSize(8);
+    doc.setTextColor(128, 128, 128);
+    doc.text(
+      `Case Management Report - Page ${i} of ${pageCount}`,
+      doc.internal.pageSize.width / 2,
+      doc.internal.pageSize.height - 10,
+      { align: 'center' }
     );
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Cases");
-    XLSX.writeFile(wb, "cases_report.xlsx");
-  };
+  }
+  
+  doc.save('case_management_report.pdf');
+};
 
-  const handleExportCSV = () => {
-    setDownloadMenuVisible(false);
-    const csvData = filteredData.map((caseItem) => ({
-      "Case #": caseItem.case_number,
-      Title: caseItem.title,
-      Client: caseItem.client
-        ? `${caseItem.client.first_name} ${caseItem.client.last_name}`
-        : "N/A",
-      Lawyer: caseItem.lawyer
-        ? `${caseItem.lawyer.first_name} ${caseItem.lawyer.last_name}`
-        : "Not assigned",
-      Status: caseItem.status,
-      Created: new Date(caseItem.created_at).toLocaleDateString(),
-      Description: caseItem.description,
-      Specialization: caseItem.specialization
-        ? caseItem.specialization.name
-        : "N/A",
-    }));
+const handleExportExcel = () => {
+  setDownloadMenuVisible(false);
+  
+  // Create workbook
+  const workbook = XLSX.utils.book_new();
+  
+  // Summary Sheet
+  const summaryData = [
+    ['CASE MANAGEMENT REPORT'],
+    ['Generated on:', new Date().toLocaleDateString()],
+    [''],
+    ['EXECUTIVE SUMMARY'],
+    ['Total Cases', filteredData.length],
+    ...summaryData.map(item => [item.title, item.value]),
+    [''],
+    ['CASE STATUS BREAKDOWN']
+  ];
+  
+  // Add status breakdown
+  const statusCounts = filteredData.reduce((acc, caseItem) => {
+    acc[caseItem.status] = (acc[caseItem.status] || 0) + 1;
+    return acc;
+  }, {});
+  
+  Object.entries(statusCounts).forEach(([status, count]) => {
+    summaryData.push([status.charAt(0).toUpperCase() + status.slice(1), count]);
+  });
+  
+  summaryData.push(['']);
+  summaryData.push(['APPLIED FILTERS']);
+  
+  // Add filter information
+  if (searchQuery) summaryData.push(['Search Query', searchQuery]);
+  if (filters.status) summaryData.push(['Status Filter', filters.status.charAt(0).toUpperCase() + filters.status.slice(1)]);
+  if (filters.client) {
+    const clientName = clientsData.find(c => c.id.toString() === filters.client);
+    summaryData.push(['Client Filter', clientName ? `${clientName.first_name} ${clientName.last_name}` : 'Unknown']);
+  }
+  if (filters.lawyer) {
+    const lawyerName = lawyersData.find(l => l.id.toString() === filters.lawyer);
+    summaryData.push(['Lawyer Filter', lawyerName ? `${lawyerName.first_name} ${lawyerName.last_name}` : 'Unknown']);
+  }
+  if (filters.specialization) {
+    const specName = specializations.find(s => s.id.toString() === filters.specialization);
+    summaryData.push(['Specialization Filter', specName ? specName.name : 'Unknown']);
+  }
+  
+  const summarySheet = XLSX.utils.aoa_to_sheet(summaryData);
+  summarySheet['!cols'] = [{ width: 25 }, { width: 35 }];
+  
+  // Case Data Sheet
+  const caseData = filteredData.map((caseItem, index) => ({
+    'No.': index + 1,
+    'Case Number': caseItem.case_number || 'N/A',
+    'Title': caseItem.title || 'N/A',
+    'Description': caseItem.description || 'N/A',
+    'Client': caseItem.client ? `${caseItem.client.first_name} ${caseItem.client.last_name}` : 'N/A',
+    'Lawyer': caseItem.lawyer ? `${caseItem.lawyer.first_name} ${caseItem.lawyer.last_name}` : 'Not assigned',
+    'Specialization': caseItem.specialization ? caseItem.specialization.name : 'N/A',
+    'Status': caseItem.status.toUpperCase(),
+    'Created Date': new Date(caseItem.created_at).toLocaleDateString(),
+    'Created Time': new Date(caseItem.created_at).toLocaleTimeString(),
+    'Has Attachment': caseItem.attachment ? 'Yes' : 'No'
+  }));
+  
+  const caseSheet = XLSX.utils.json_to_sheet(caseData);
+  caseSheet['!cols'] = [
+    { width: 8 },   // No.
+    { width: 15 },  // Case Number
+    { width: 30 },  // Title
+    { width: 50 },  // Description
+    { width: 25 },  // Client
+    { width: 25 },  // Lawyer
+    { width: 20 },  // Specialization
+    { width: 15 },  // Status
+    { width: 12 },  // Date
+    { width: 12 },  // Time
+    { width: 15 }   // Attachment
+  ];
+  
+  // Add sheets to workbook
+  XLSX.utils.book_append_sheet(workbook, summarySheet, "Summary");
+  XLSX.utils.book_append_sheet(workbook, caseSheet, "Case Details");
+  
+  // Save file
+  XLSX.writeFile(workbook, "case_management_report.xlsx");
+};
 
-    const csvHeaders = Object.keys(csvData[0]);
-    const csv = [
-      csvHeaders.join(","),
-      ...csvData.map((row) =>
-        csvHeaders
-          .map((header) => `"${String(row[header]).replace(/"/g, '""')}"`)
-          .join(",")
-      ),
-    ].join("\n");
+const handleExportCSV = () => {
+  setDownloadMenuVisible(false);
+  
+  // Prepare report header
+  const reportHeader = [
+    'CASE MANAGEMENT REPORT',
+    `Generated on: ${new Date().toLocaleDateString()}`,
+    '',
+    'EXECUTIVE SUMMARY',
+    `Total Cases,${filteredData.length}`,
+    ...summaryData.map(item => `${item.title},${item.value}`),
+    ''
+  ];
+  
+  // Add status breakdown
+  const statusCounts = filteredData.reduce((acc, caseItem) => {
+    acc[caseItem.status] = (acc[caseItem.status] || 0) + 1;
+    return acc;
+  }, {});
+  
+  reportHeader.push('CASE STATUS BREAKDOWN');
+  Object.entries(statusCounts).forEach(([status, count]) => {
+    reportHeader.push(`${status.charAt(0).toUpperCase() + status.slice(1)},${count}`);
+  });
+  
+  reportHeader.push('');
+  
+  // Add filter information
+  if (searchQuery || filters.status || filters.client || filters.lawyer || filters.specialization) {
+    reportHeader.push('APPLIED FILTERS');
+    if (searchQuery) reportHeader.push(`Search Query,${searchQuery}`);
+    if (filters.status) reportHeader.push(`Status Filter,${filters.status.charAt(0).toUpperCase() + filters.status.slice(1)}`);
+    if (filters.client) {
+      const clientName = clientsData.find(c => c.id.toString() === filters.client);
+      reportHeader.push(`Client Filter,${clientName ? `${clientName.first_name} ${clientName.last_name}` : 'Unknown'}`);
+    }
+    if (filters.lawyer) {
+      const lawyerName = lawyersData.find(l => l.id.toString() === filters.lawyer);
+      reportHeader.push(`Lawyer Filter,${lawyerName ? `${lawyerName.first_name} ${lawyerName.last_name}` : 'Unknown'}`);
+    }
+    if (filters.specialization) {
+      const specName = specializations.find(s => s.id.toString() === filters.specialization);
+      reportHeader.push(`Specialization Filter,${specName ? specName.name : 'Unknown'}`);
+    }
+    reportHeader.push('');
+  }
+  
+  // Case data header
+  reportHeader.push('CASE DETAILS');
+  reportHeader.push('No.,Case Number,Title,Description,Client,Lawyer,Specialization,Status,Created Date,Created Time,Has Attachment');
+  
+  // Case data rows
+  const caseRows = filteredData.map((caseItem, index) => 
+    `${index + 1},"${(caseItem.case_number || 'N/A').replace(/"/g, '""')}","${(caseItem.title || 'N/A').replace(/"/g, '""')}","${(caseItem.description || 'N/A').replace(/"/g, '""')}","${caseItem.client ? `${caseItem.client.first_name} ${caseItem.client.last_name}` : 'N/A'}","${caseItem.lawyer ? `${caseItem.lawyer.first_name} ${caseItem.lawyer.last_name}` : 'Not assigned'}","${caseItem.specialization ? caseItem.specialization.name : 'N/A'}","${caseItem.status.toUpperCase()}","${new Date(caseItem.created_at).toLocaleDateString()}","${new Date(caseItem.created_at).toLocaleTimeString()}","${caseItem.attachment ? 'Yes' : 'No'}"`
+  );
+  
+  // Combine all data
+  const csvContent = "data:text/csv;charset=utf-8," + 
+    [...reportHeader, ...caseRows].join("\n");
+  
+  // Download
+  const link = document.createElement("a");
+  link.setAttribute("href", encodeURI(csvContent));
+  link.setAttribute("download", "case_management_report.csv");
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+};
 
-    const blob = new Blob([csv], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "cases_report.csv";
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
+
+const renderDownloadMenu = () => (
+  downloadMenuVisible && (
+    <div className="absolute right-0 mt-2 py-2 w-48 bg-white rounded-md shadow-xl z-20 border border-gray-200">
+      <button
+        onClick={handleExportPDF}
+        className=" w-full text-left px-4 py-2 text-gray-800 hover:bg-gray-100 flex items-center transition duration-200"
+      >
+        <FontAwesomeIcon icon={faFile} className="mr-2 text-red-500" />
+        <span>PDF Report</span>
+      </button>
+      <button
+        onClick={handleExportExcel}
+        className=" w-full text-left px-4 py-2 text-gray-800 hover:bg-gray-100 flex items-center transition duration-200"
+      >
+        <FontAwesomeIcon icon={faFileExcel} className="mr-2 text-green-500" />
+        <span>Excel Report</span>
+      </button>
+      <button
+        onClick={handleExportCSV}
+        className=" w-full text-left px-4 py-2 text-gray-800 hover:bg-gray-100 flex items-center transition duration-200"
+      >
+        <FontAwesomeIcon icon={faFileCsv} className="mr-2 text-blue-500" />
+        <span>CSV Report</span>
+      </button>
+    </div>
+  )
+);
+
 
   return (
     <ErrorBoundary>
@@ -1269,7 +1517,7 @@ const handleSpecializationChange = async (e) => {
                 <FontAwesomeIcon icon={faDownload} className="mr-1" />
                 <span>Export</span>
               </button>
-              {/* {renderDownloadMenu()} */}
+              {renderDownloadMenu()}
             </div>
           </div>
         </div>

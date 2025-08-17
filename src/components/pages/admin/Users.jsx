@@ -14,6 +14,7 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, PieChart, Pie, Cell } from 'recharts';
 import { useTranslation } from "react-i18next";
+import Logo from "../../../assets/pictures/logo1.jpeg";
 
 class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -117,30 +118,243 @@ function Users() {
     }
   };
 
-  const handleDownload = {
-    PDF: () => {
-      const doc = new jsPDF();
-      doc.autoTable({ html: '#user-table' });
-      doc.save('users.pdf');
-    },
-    Excel: () => {
-      const workbook = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(filteredSortedData), "Users");
-      XLSX.writeFile(workbook, "users.xlsx");
-    },
-    CSV: () => {
-      const csvContent = "data:text/csv;charset=utf-8," + 
-        Object.keys(filteredSortedData[0]).join(",") + "\n" +
-        filteredSortedData.map(row => Object.values(row).join(",")).join("\n");
-      const link = document.createElement("a");
-      link.setAttribute("href", encodeURI(csvContent));
-      link.setAttribute("download", "users.csv");
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
+// Replace the existing handleDownload object with this enhanced version
+const handleDownload = {
+  PDF: async () => {
+    const doc = new jsPDF();
+    
+    // Add logo
+    try {
+      const logoImg = new Image();
+      logoImg.src = Logo;
+      await new Promise((resolve) => {
+        logoImg.onload = resolve;
+      });
+      doc.addImage(logoImg, 'PNG', 15, 15, 30, 20);
+    } catch (error) {
+      console.log("Logo not loaded, continuing without logo");
     }
-  };
+    
+    // Header
+    doc.setFontSize(20);
+    doc.setTextColor(234, 88, 12); // Orange color
+    doc.text('USER MANAGEMENT REPORT', 60, 25);
+    
+    doc.setFontSize(12);
+    doc.setTextColor(0, 0, 0);
+    doc.text(`Generated on: ${new Date().toLocaleDateString()}`, 60, 32);
+    doc.text(`Total Users: ${filteredSortedData.length}`, 60, 38);
+    
+    // Executive Summary
+    doc.setFontSize(14);
+    doc.setTextColor(234, 88, 12);
+    doc.text('Executive Summary', 15, 55);
+    
+    doc.setFontSize(10);
+    doc.setTextColor(0, 0, 0);
+    let yPosition = 65;
+    
+    // Summary metrics
+    const summaryData = [
+      ['Total Users', summaryMetrics.total],
+      ['Administrators', summaryMetrics.admins],
+      ['Customers', summaryMetrics.customers],
+      ['Professionals', summaryMetrics.professionals],
+      ['New Users (30 days)', summaryMetrics.newUsersLast30Days]
+    ];
+    
+    summaryData.forEach(([label, value]) => {
+      doc.text(`${label}: ${value}`, 15, yPosition);
+      yPosition += 6;
+    });
+    
+    // Applied Filters
+    if (filters.role || filters.dateFrom || filters.dateTo || searchQuery) {
+      doc.setFontSize(14);
+      doc.setTextColor(234, 88, 12);
+      doc.text('Applied Filters', 15, yPosition + 10);
+      
+      doc.setFontSize(10);
+      doc.setTextColor(0, 0, 0);
+      yPosition += 20;
+      
+      if (searchQuery) {
+        doc.text(`Search Query: ${searchQuery}`, 15, yPosition);
+        yPosition += 6;
+      }
+      if (filters.role) {
+        doc.text(`Role Filter: ${getRoleDisplayName(filters.role)}`, 15, yPosition);
+        yPosition += 6;
+      }
+      if (filters.dateFrom) {
+        doc.text(`From Date: ${new Date(filters.dateFrom).toLocaleDateString()}`, 15, yPosition);
+        yPosition += 6;
+      }
+      if (filters.dateTo) {
+        doc.text(`To Date: ${new Date(filters.dateTo).toLocaleDateString()}`, 15, yPosition);
+        yPosition += 6;
+      }
+    }
+    
+    // User Details Table
+    doc.setFontSize(14);
+    doc.setTextColor(234, 88, 12);
+    doc.text('User Details', 15, yPosition + 15);
+    
+    const tableData = filteredSortedData.map((user, index) => [
+      index + 1,
+      user.phone_number || 'N/A',
+      user.email || 'N/A',
+      getRoleDisplayName(user.role),
+      new Date(user.created_at).toLocaleDateString()
+    ]);
+    
+    doc.autoTable({
+      startY: yPosition + 25,
+      head: [['#', 'Phone', 'Email', 'Role', 'Created Date']],
+      body: tableData,
+      theme: 'grid',
+      headStyles: {
+        fillColor: [234, 88, 12], // Orange header
+        textColor: [255, 255, 255],
+        fontSize: 10,
+        fontStyle: 'bold'
+      },
+      bodyStyles: {
+        fontSize: 9,
+        textColor: [0, 0, 0]
+      },
+      alternateRowStyles: {
+        fillColor: [249, 249, 249]
+      },
+      styles: {
+        lineColor: [200, 200, 200],
+        lineWidth: 0.1
+      }
+    });
+    
+    // Footer
+    const pageCount = doc.internal.getNumberOfPages();
+    for (let i = 1; i <= pageCount; i++) {
+      doc.setPage(i);
+      doc.setFontSize(8);
+      doc.setTextColor(128, 128, 128);
+      doc.text(
+        `User Management Report - Page ${i} of ${pageCount}`,
+        doc.internal.pageSize.width / 2,
+        doc.internal.pageSize.height - 10,
+        { align: 'center' }
+      );
+    }
+    
+    doc.save('user_management_report.pdf');
+  },
 
+  Excel: () => {
+    // Create workbook
+    const workbook = XLSX.utils.book_new();
+    
+    // Summary Sheet
+    const summaryData = [
+      ['USER MANAGEMENT REPORT'],
+      ['Generated on:', new Date().toLocaleDateString()],
+      [''],
+      ['EXECUTIVE SUMMARY'],
+      ['Total Users', summaryMetrics.total],
+      ['Administrators', summaryMetrics.admins],
+      ['Customers', summaryMetrics.customers],
+      ['Professionals', summaryMetrics.professionals],
+      ['New Users (30 days)', summaryMetrics.newUsersLast30Days],
+      [''],
+      ['APPLIED FILTERS']
+    ];
+    
+    // Add filter information
+    if (searchQuery) summaryData.push(['Search Query', searchQuery]);
+    if (filters.role) summaryData.push(['Role Filter', getRoleDisplayName(filters.role)]);
+    if (filters.dateFrom) summaryData.push(['From Date', new Date(filters.dateFrom).toLocaleDateString()]);
+    if (filters.dateTo) summaryData.push(['To Date', new Date(filters.dateTo).toLocaleDateString()]);
+    
+    const summarySheet = XLSX.utils.aoa_to_sheet(summaryData);
+    
+    // Style the summary sheet
+    summarySheet['!cols'] = [{ width: 20 }, { width: 30 }];
+    
+    // User Data Sheet
+    const userData = filteredSortedData.map((user, index) => ({
+      'No.': index + 1,
+      'Phone Number': user.phone_number || 'N/A',
+      'Email': user.email || 'N/A',
+      'Role': getRoleDisplayName(user.role),
+      'Created Date': new Date(user.created_at).toLocaleDateString(),
+      'Created Time': new Date(user.created_at).toLocaleTimeString()
+    }));
+    
+    const userSheet = XLSX.utils.json_to_sheet(userData);
+    userSheet['!cols'] = [
+      { width: 8 },  // No.
+      { width: 15 }, // Phone
+      { width: 25 }, // Email
+      { width: 15 }, // Role
+      { width: 12 }, // Date
+      { width: 12 }  // Time
+    ];
+    
+    // Add sheets to workbook
+    XLSX.utils.book_append_sheet(workbook, summarySheet, "Summary");
+    XLSX.utils.book_append_sheet(workbook, userSheet, "User Details");
+    
+    // Save file
+    XLSX.writeFile(workbook, "user_management_report.xlsx");
+  },
+
+  CSV: () => {
+    // Prepare report header
+    const reportHeader = [
+      'USER MANAGEMENT REPORT',
+      `Generated on: ${new Date().toLocaleDateString()}`,
+      '',
+      'EXECUTIVE SUMMARY',
+      `Total Users,${summaryMetrics.total}`,
+      `Administrators,${summaryMetrics.admins}`,
+      `Customers,${summaryMetrics.customers}`,
+      `Professionals,${summaryMetrics.professionals}`,
+      `New Users (30 days),${summaryMetrics.newUsersLast30Days}`,
+      ''
+    ];
+    
+    // Add filter information
+    if (searchQuery || filters.role || filters.dateFrom || filters.dateTo) {
+      reportHeader.push('APPLIED FILTERS');
+      if (searchQuery) reportHeader.push(`Search Query,${searchQuery}`);
+      if (filters.role) reportHeader.push(`Role Filter,${getRoleDisplayName(filters.role)}`);
+      if (filters.dateFrom) reportHeader.push(`From Date,${new Date(filters.dateFrom).toLocaleDateString()}`);
+      if (filters.dateTo) reportHeader.push(`To Date,${new Date(filters.dateTo).toLocaleDateString()}`);
+      reportHeader.push('');
+    }
+    
+    // User data header
+    reportHeader.push('USER DETAILS');
+    reportHeader.push('No.,Phone Number,Email,Role,Created Date,Created Time');
+    
+    // User data rows
+    const userRows = filteredSortedData.map((user, index) => 
+      `${index + 1},"${user.phone_number || 'N/A'}","${user.email || 'N/A'}","${getRoleDisplayName(user.role)}","${new Date(user.created_at).toLocaleDateString()}","${new Date(user.created_at).toLocaleTimeString()}"`
+    );
+    
+    // Combine all data
+    const csvContent = "data:text/csv;charset=utf-8," + 
+      [...reportHeader, ...userRows].join("\n");
+    
+    // Download
+    const link = document.createElement("a");
+    link.setAttribute("href", encodeURI(csvContent));
+    link.setAttribute("download", "user_management_report.csv");
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
+};
   const getRoleDisplayName = role => ({
     admin: t("admin"),
     customer: t("customer"),

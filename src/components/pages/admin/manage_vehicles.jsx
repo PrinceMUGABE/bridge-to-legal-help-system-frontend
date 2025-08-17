@@ -46,6 +46,7 @@ import {
   EditSpecializationModal,
   ConfirmationModal,
 } from "./SpecializationModals";
+import Logo from "../../../assets/pictures/logo1.jpeg";
 
 class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -212,37 +213,243 @@ function Specializations() {
     }
   };
 
-  const handleDownload = {
-    PDF: () => {
-      const doc = new jsPDF();
-      doc.autoTable({ html: "#specialization-table" });
-      doc.save("specializations.pdf");
-    },
-    Excel: () => {
-      const workbook = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(
-        workbook,
-        XLSX.utils.json_to_sheet(filteredSortedData),
-        "Specializations"
-      );
-      XLSX.writeFile(workbook, "specializations.xlsx");
-    },
-    CSV: () => {
-      const csvContent =
-        "data:text/csv;charset=utf-8," +
-        Object.keys(filteredSortedData[0]).join(",") +
-        "\n" +
-        filteredSortedData
-          .map((row) => Object.values(row).join(","))
-          .join("\n");
-      const link = document.createElement("a");
-      link.setAttribute("href", encodeURI(csvContent));
-      link.setAttribute("download", "specializations.csv");
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-    },
-  };
+ // Replace the existing handleDownload object in your component with this updated version:
+
+const handleDownload = {
+  PDF: () => {
+    const doc = new jsPDF();
+    
+    // Add logo (convert to base64 if needed)
+    try {
+      doc.addImage(Logo, 'JPEG', 15, 10, 30, 30);
+    } catch (error) {
+      console.warn('Could not add logo to PDF:', error);
+    }
+    
+    // Header
+    doc.setFontSize(18);
+    doc.setTextColor(255, 107, 107); // Orange color
+    doc.text('SPECIALIZATIONS MANAGEMENT REPORT', 50, 25);
+    
+    // Report metadata
+    doc.setFontSize(10);
+    doc.setTextColor(100, 100, 100);
+    doc.text(`Generated on: ${new Date().toLocaleDateString()}`, 50, 35);
+    doc.text(`Total Records: ${filteredSortedData.length}`, 50, 40);
+    
+    // Executive Summary
+    doc.setFontSize(12);
+    doc.setTextColor(0, 0, 0);
+    doc.text('Executive Summary', 15, 55);
+    
+    doc.setFontSize(9);
+    doc.text(`Total Cases: ${summaryMetrics.total}`, 15, 65);
+    doc.text(`Active Cases: ${summaryMetrics.active}`, 15, 70);
+    doc.text(`Inactive Cases: ${summaryMetrics.inactive}`, 15, 75);
+    doc.text(`New Cases (Last 30 Days): ${summaryMetrics.newLast30Days}`, 15, 80);
+    
+    // Case Status Breakdown
+    doc.text('Case Status Breakdown:', 15, 90);
+    doc.text(`Active: ${summaryMetrics.active}`, 15, 95);
+    doc.text(`Inactive: ${summaryMetrics.inactive}`, 15, 100);
+    
+    // Applied Filters (if any)
+    let yPosition = 110;
+    if (searchQuery || filters.active || filters.dateFrom || filters.dateTo) {
+      doc.text('Applied Filters:', 15, yPosition);
+      yPosition += 5;
+      if (searchQuery) {
+        doc.text(`Search: ${searchQuery}`, 15, yPosition);
+        yPosition += 5;
+      }
+      if (filters.active) {
+        doc.text(`Status: ${filters.active === 'true' ? t('active') : t('inactive')}`, 15, yPosition);
+        yPosition += 5;
+      }
+      if (filters.dateFrom) {
+        doc.text(`From Date: ${filters.dateFrom}`, 15, yPosition);
+        yPosition += 5;
+      }
+      if (filters.dateTo) {
+        doc.text(`To Date: ${filters.dateTo}`, 15, yPosition);
+        yPosition += 5;
+      }
+    }
+    
+    // Case Details Table
+    yPosition += 10;
+    doc.setFontSize(12);
+    doc.setTextColor(0, 0, 0);
+    doc.text('Case Details', 15, yPosition);
+    
+    // Prepare table data
+    const tableData = filteredSortedData.map((spec, index) => [
+      index + 1,
+      spec.name || 'N/A',
+      spec.description ? (spec.description.length > 30 ? spec.description.substring(0, 30) + '...' : spec.description) : 'No description',
+      spec.active ? 'Active' : 'Inactive',
+      spec.created_by?.email || 'Unknown',
+      new Date(spec.created_at).toLocaleDateString()
+    ]);
+    
+    // Add table
+    doc.autoTable({
+      startY: yPosition + 10,
+      head: [['#', 'Name', 'Description', 'Status', 'Created By', 'Created Date']],
+      body: tableData,
+      theme: 'grid',
+      styles: {
+        fontSize: 8,
+        cellPadding: 3
+      },
+      headStyles: {
+        fillColor: [255, 107, 107], // Orange header
+        textColor: [255, 255, 255],
+        fontStyle: 'bold'
+      },
+      alternateRowStyles: {
+        fillColor: [248, 248, 248]
+      },
+      margin: { left: 15, right: 15 }
+    });
+    
+    // Footer
+    const pageCount = doc.internal.getNumberOfPages();
+    for (let i = 1; i <= pageCount; i++) {
+      doc.setPage(i);
+      doc.setFontSize(8);
+      doc.setTextColor(100, 100, 100);
+      doc.text(`Specializations Report - Page ${i} of ${pageCount}`, 15, doc.internal.pageSize.height - 10);
+      doc.text(`Generated: ${new Date().toLocaleString()}`, doc.internal.pageSize.width - 80, doc.internal.pageSize.height - 10);
+    }
+    
+    doc.save(`specializations_report_${new Date().toISOString().split('T')[0]}.pdf`);
+  },
+
+  Excel: () => {
+    // Create workbook
+    const workbook = XLSX.utils.book_new();
+    
+    // Summary Sheet
+    const summaryData = [
+      ['SPECIALIZATIONS MANAGEMENT REPORT'],
+      [`Generated on: ${new Date().toLocaleDateString()}`],
+      [`Total Records: ${filteredSortedData.length}`],
+      [],
+      ['EXECUTIVE SUMMARY'],
+      ['Total Cases:', summaryMetrics.total],
+      ['Active Cases:', summaryMetrics.active],
+      ['Inactive Cases:', summaryMetrics.inactive],
+      [`New Cases (Last 30 Days):`, summaryMetrics.newLast30Days],
+      [],
+      ['CASE STATUS BREAKDOWN'],
+      ['Status', 'Count'],
+      ['Active', summaryMetrics.active],
+      ['Inactive', summaryMetrics.inactive]
+    ];
+    
+    // Add applied filters if any
+    if (searchQuery || filters.active || filters.dateFrom || filters.dateTo) {
+      summaryData.push([]);
+      summaryData.push(['APPLIED FILTERS']);
+      if (searchQuery) summaryData.push(['Search Query:', searchQuery]);
+      if (filters.active) summaryData.push(['Status Filter:', filters.active === 'true' ? 'Active' : 'Inactive']);
+      if (filters.dateFrom) summaryData.push(['From Date:', filters.dateFrom]);
+      if (filters.dateTo) summaryData.push(['To Date:', filters.dateTo]);
+    }
+    
+    const summarySheet = XLSX.utils.aoa_to_sheet(summaryData);
+    XLSX.utils.book_append_sheet(workbook, summarySheet, 'Summary');
+    
+    // Detailed Data Sheet
+    const detailedData = [
+      ['#', 'Name', 'Description', 'Status', 'Created By', 'Created Date'],
+      ...filteredSortedData.map((spec, index) => [
+        index + 1,
+        spec.name || 'N/A',
+        spec.description || 'No description',
+        spec.active ? 'Active' : 'Inactive',
+        spec.created_by?.email || 'Unknown',
+        new Date(spec.created_at).toLocaleDateString()
+      ])
+    ];
+    
+    const detailedSheet = XLSX.utils.aoa_to_sheet(detailedData);
+    
+    // Style the header row
+    const headerStyle = {
+      fill: { fgColor: { rgb: "FF6B6B" } },
+      font: { bold: true, color: { rgb: "FFFFFF" } }
+    };
+    
+    // Apply header styling
+    const range = XLSX.utils.decode_range(detailedSheet['!ref']);
+    for (let col = range.s.c; col <= range.e.c; col++) {
+      const cellAddress = XLSX.utils.encode_cell({ r: 0, c: col });
+      if (!detailedSheet[cellAddress]) continue;
+      detailedSheet[cellAddress].s = headerStyle;
+    }
+    
+    XLSX.utils.book_append_sheet(workbook, detailedSheet, 'Detailed Data');
+    
+    XLSX.writeFile(workbook, `specializations_report_${new Date().toISOString().split('T')[0]}.xlsx`);
+  },
+
+  CSV: () => {
+    // Prepare report data
+    const reportData = [
+      'SPECIALIZATIONS MANAGEMENT REPORT',
+      `Generated on: ${new Date().toLocaleDateString()}`,
+      `Total Records: ${filteredSortedData.length}`,
+      '',
+      'EXECUTIVE SUMMARY',
+      `Total Cases: ${summaryMetrics.total}`,
+      `Active Cases: ${summaryMetrics.active}`,
+      `Inactive Cases: ${summaryMetrics.inactive}`,
+      `New Cases (Last 30 Days): ${summaryMetrics.newLast30Days}`,
+      '',
+      'CASE STATUS BREAKDOWN',
+      'Status,Count',
+      `Active,${summaryMetrics.active}`,
+      `Inactive,${summaryMetrics.inactive}`,
+      ''
+    ];
+    
+    // Add applied filters if any
+    if (searchQuery || filters.active || filters.dateFrom || filters.dateTo) {
+      reportData.push('APPLIED FILTERS');
+      if (searchQuery) reportData.push(`Search Query: ${searchQuery}`);
+      if (filters.active) reportData.push(`Status Filter: ${filters.active === 'true' ? 'Active' : 'Inactive'}`);
+      if (filters.dateFrom) reportData.push(`From Date: ${filters.dateFrom}`);
+      if (filters.dateTo) reportData.push(`To Date: ${filters.dateTo}`);
+      reportData.push('');
+    }
+    
+    // Add detailed data
+    reportData.push('CASE DETAILS');
+    reportData.push('#,Name,Description,Status,Created By,Created Date');
+    
+    filteredSortedData.forEach((spec, index) => {
+      const row = [
+        index + 1,
+        `"${(spec.name || 'N/A').replace(/"/g, '""')}"`,
+        `"${(spec.description || 'No description').replace(/"/g, '""')}"`,
+        spec.active ? 'Active' : 'Inactive',
+        `"${(spec.created_by?.email || 'Unknown').replace(/"/g, '""')}"`,
+        new Date(spec.created_at).toLocaleDateString()
+      ].join(',');
+      reportData.push(row);
+    });
+    
+    const csvContent = "data:text/csv;charset=utf-8," + reportData.join("\n");
+    const link = document.createElement("a");
+    link.setAttribute("href", encodeURI(csvContent));
+    link.setAttribute("download", `specializations_report_${new Date().toISOString().split('T')[0]}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  },
+};
 
   const getStatusBadgeClass = (active) => {
     return active ? "bg-green-600 text-white" : "bg-red-600 text-white";
